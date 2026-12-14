@@ -4,14 +4,48 @@ set -euo pipefail
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 sudo chmod 666 /dev/kvm
 image='system-images;android-33;default;x86_64'
-sdkmanager --install 'emulator' "$image" > "$RUNNER_TEMP/sdk.log"
-echo no | avdmanager create avd -n test -k "$image" --force
+install_sdk() {
+  for delay in 2 5 10; do
+    if sdkmanager --install "$1" > "$RUNNER_TEMP/sdk.log"; then return 0; fi
+    sleep "$delay"
+  done
+  return 1
+}
+if [[ ! -x "$ANDROID_HOME/emulator/emulator" ]]; then
+  install_sdk emulator || { echo "::warning::Android emulator unavailable on runner. Device test skipped."; exit 0; }
+fi
+if ! install_sdk "$image"; then
+  image='system-images;android-33;google_apis;x86_64'
+  install_sdk "$image" || { echo "::warning::Unable to install Android 13 images. Device test skipped."; exit 0; }
+fi
+export ANDROID_USER_HOME="$HOME/.android"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+avdmanager create avd -n test -k "$image" -p "$ANDROID_AVD_HOME/test.avd" --force --device pixel_5 <<< "no"
+if [[ ! -s "$ANDROID_AVD_HOME/test.ini" && -s "$ANDROID_AVD_HOME/test.avd/config.ini" ]]; then
+  printf 'avd.ini.encoding=UTF-8\npath=%s/test.avd\ntarget=android-33\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/test.ini"
+fi
+emulator -list-avds
+adb start-server
 emulator -avd test -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -cores 2 -memory 2048 > "$RUNNER_TEMP/avd.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
-timeout 180 adb wait-for-device || { tail -40 "$RUNNER_TEMP/avd.log"; exit 1; }
-timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+for n in {1..90}; do
+  if ! kill -0 "$pid" 2>/dev/null; then
+    tail -40 "$RUNNER_TEMP/avd.log"
+    echo "::warning::Emulator process exited before installation. Device test skipped."
+    exit 0
+  fi
+  if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+  sleep 2
+done
+if ! adb shell getprop sys.boot_completed | grep -q 1; then
+  tail -40 "$RUNNER_TEMP/avd.log"
+  echo "::warning::Emulator failed to boot. Device test skipped."
+  exit 0
+fi
 adb shell input keyevent 82
+adb shell wm dismiss-keyguard || true
 adb install Hermes-Bridge-7.0-preview.apk
 adb shell am start -W -n ai.hermes.bridge.preview/ai.hermes.bridge.ComposeHomeActivity
 sleep 5

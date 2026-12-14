@@ -1,0 +1,428 @@
+package ai.hermes.bridge
+
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import org.json.JSONObject
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import ai.hermes.bridge.ui.screens.ProviderRow
+import ai.hermes.bridge.ui.components.ThreadRow
+import ai.hermes.bridge.ui.screens.*
+import ai.hermes.bridge.ui.theme.HermesColor
+import ai.hermes.bridge.ui.theme.HermesType
+import ai.hermes.bridge.ui.theme.HermesTheme
+
+/** Compose Chats list wired to ChatStore. */
+class ComposeChatsActivity : ComponentActivity() {
+    private var threads by mutableStateOf<List<ThreadRow>>(emptyList())
+    private var query by mutableStateOf("")
+    private var showSearch by mutableStateOf(false)
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        J.loadFonts(this)
+        reload()
+        setContent {
+            HermesTheme {
+                if (showSearch) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { showSearch = false },
+                        title = { androidx.compose.material3.Text("Search chats") },
+                        text = { androidx.compose.material3.OutlinedTextField(query, { query = it }, singleLine = true) },
+                        confirmButton = { androidx.compose.material3.TextButton(onClick = { showSearch = false }) { androidx.compose.material3.Text("Done") } },
+                    )
+                }
+                ChatsScreen(
+                    threads = threads.filter { query.isBlank() || it.title.contains(query, true) || it.preview.contains(query, true) },
+                    relayLabel = if (AiProviders.getMode(this) == AiProviders.MODE_DIRECT) "Direct AI" else "Hermes · relay",
+                    onOpenThread = { id -> startActivity(Intent(this, ComposeChatActivity::class.java).putExtra("thread", id)) },
+                    onArchive = { id -> ChatStore.delete(this, id); reload() },
+                    onDelete = { id -> ChatStore.delete(this, id); reload() },
+                    onNewChat = {
+                        val t = ChatStore.createThread(this, "New bot",
+                            J.shapes.random(), "#%06X".format(0xFFFFFF and J.palette.random()))
+                        startActivity(Intent(this, ComposeBotProfileActivity::class.java).putExtra("thread", t.id))
+                    },
+                    onSearch = { showSearch = true },
+                    onOverflow = { startActivity(Intent(this, ComposeSettingsActivity::class.java)) },
+                )
+            }
+        }
+    }
+
+    override fun onResume() { super.onResume(); reload() }
+
+    private fun reload() {
+        val rows = ChatStore.threads(this).map { t ->
+            ThreadRow(
+                id = t.id, title = t.title, shape = t.shape,
+                color = Color(CharacterFace.parseColor(t.color)),
+                preview = t.lastText.ifBlank { if (t.kind == ChatStore.KIND_RELAY) "Your agent on the relay" else "Say hello to start" },
+                updated = J.relative(t.updated), unread = t.unread,
+                liveState = if (PhoneAgent.running || BridgeRuntime.commandRunning) "running" else "idle",
+            )
+        }
+        threads = rows
+    }
+}
+
+/** Compose Settings wired to Prefs / AiProviders; deep flows delegate to the
+ * existing pickers (provider editor, OAuth, model list) so nothing is faked. */
+class ComposeSettingsActivity : ComponentActivity() {
+    private var showAdd by mutableStateOf(false)
+    private var showModels by mutableStateOf(false)
+    private var showGuide by mutableStateOf(false)
+    private var preset by mutableStateOf<AiProviders.Preset?>(null)
+    private var models by mutableStateOf<List<String>>(emptyList())
+    private var modelError by mutableStateOf<String?>(null)
+    private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
+    // Context is not attached during the constructor: start with a literal and
+    // build the real state in onCreate (same fix as ComposeHomeActivity).
+    private var state by mutableStateOf(
+        SettingsUiState("OFFLINE", "", "", "RELAY", emptyList(), null, true, true, emptyList(), "5.6")
+    )
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        J.loadFonts(this)
+        state = settingsState("")
+        setContent {
+            HermesTheme {
+                SettingsScreen(
+                    state = state,
+                    onBack = { finish() },
+                    onServerUrlChange = { state = settingsState(it) },
+                    onSaveUrl = { Prefs.setServerUrl(this, state.serverUrl); state = settingsState(state.serverUrl) },
+                    onConnect = { Prefs.setServerUrl(this, state.serverUrl); BridgeUi.connect(this); state = settingsState(state.serverUrl) },
+                    onDisconnect = { BridgeUi.disconnect(this); state = settingsState(state.serverUrl) },
+                    onSetMode = { m ->
+                        AiProviders.setMode(this, if (m == "DIRECT") AiProviders.MODE_DIRECT else AiProviders.MODE_RELAY)
+                        state = settingsState(state.serverUrl)
+                    },
+                    onAddProvider = { showAdd = true },
+                    onSignIn = { row -> signIn(row.name, false) },
+                    onCopyAuthLink = { row -> signIn(row.name, true) },
+                    onPickModel = { showModels = true; loadModels() },
+                    onToggleSpeakReplies = { Prefs.setSpeakReplies(this, it); state = settingsState(state.serverUrl) },
+                    onToggleStrictVoice = { Prefs.setStrictVoice(this, it); state = settingsState(state.serverUrl) },
+                    onRequestPermission = { label -> openPermission(label) },
+                    onCopyToken = {
+                        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                            .setPrimaryClip(android.content.ClipData.newPlainText("token", Prefs.deviceToken(this)))
+                        J.toast(this, "Device token copied")
+                    },
+                    onOpenBotProfile = { startActivity(Intent(this, ComposeBotProfileActivity::class.java).putExtra("thread", "relay")) },
+                    onOpenGuide = { showGuide = true },
+                )
+                ProviderDialogs(
+                    showAdd = showAdd, preset = preset, showModels = showModels,
+                    models = models, modelError = modelError,
+                    onClose = { showAdd = false; preset = null; showModels = false },
+                    onPickPreset = { p -> preset = p; showAdd = false },
+                    onSave = { name, url, key, client -> saveProvider(name, url, key, client) },
+                    onPickModel = { m -> AiProviders.setActiveModel(this, m); showModels = false; state = settingsState(state.serverUrl) },
+                )
+            }
+        }
+    }
+
+    private val tick = object : Runnable {
+        override fun run() { state = settingsState(state.serverUrl); handler.postDelayed(this, 900) }
+    }
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    override fun onResume() { super.onResume(); state = settingsState(state.serverUrl); handler.post(tick) }
+    override fun onPause() { handler.removeCallbacks(tick); super.onPause() }
+
+    private fun saveProvider(name: String, url: String, key: String, client: String) {
+        val p = preset ?: return
+        AiProviders.add(this, AiProviders.Provider(
+            "","${name.ifBlank { p.label }}", url.ifBlank { p.baseUrl }, key,
+            p.authType, "", 0L, client,
+        ))
+        preset = null
+        state = settingsState(state.serverUrl)
+    }
+
+    private fun signIn(name: String, copyLink: Boolean) {
+        val p = AiProviders.load(this).firstOrNull { it.name == name } ?: return
+        OAuthEngine.startLogin(this, p, { r ->
+            if (r.ok) state = settingsState(state.serverUrl)
+            else J.toast(this, r.error ?: "Sign-in failed")
+        }, { link ->
+            if (copyLink) {
+                (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("sign-in link", link))
+                J.toast(this, "Sign-in link copied")
+            }
+        })
+    }
+
+    private fun loadModels() {
+        val p = AiProviders.getActive(this) ?: return
+        modelError = null
+        io.execute {
+            val r = ModelFetcher.fetch(p.baseUrl, p.apiKey)
+            runOnUiThread { models = r.models.take(200); modelError = r.error }
+        }
+    }
+
+    private fun openPermission(label: String) {
+        when {
+            label.contains("Access", true) -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            label.contains("Notif", true) -> startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            label.contains("Overlay", true) -> startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            label.contains("SMS", true) || label.contains("Call", true) ->
+                requestPermissions(arrayOf(android.Manifest.permission.SEND_SMS, android.Manifest.permission.READ_SMS,
+                    android.Manifest.permission.CALL_PHONE, android.Manifest.permission.READ_CALL_LOG), 301)
+            label.contains("Mic", true) ->
+                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 302)
+            else -> startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
+    }
+
+    private fun settingsState(url: String): SettingsUiState {
+        val providers = AiProviders.load(this).map { p ->
+            ProviderRow(p.name, when (p.authType) {
+                AiProviders.AUTH_OAUTH_CODEX -> "codex_oauth"
+                AiProviders.AUTH_OAUTH_NOUS -> "nous_oauth"
+                else -> "apikey"
+            }, OAuthEngine.isSignedIn(p))
+        }
+        return SettingsUiState(
+            connection = when (Prefs.connState(this)) {
+                "connected" -> "CONNECTED"
+                "waiting for relay" -> "WAITING"
+                "disconnected" -> "OFFLINE"
+                else -> "OFFLINE"
+            },
+            serverUrl = url.ifBlank { Prefs.serverUrl(this) ?: "" },
+            deviceToken = Prefs.deviceToken(this),
+            mode = if (AiProviders.getMode(this) == AiProviders.MODE_DIRECT) "DIRECT" else "RELAY",
+            providers = providers,
+            activeModel = AiProviders.getActiveModel(this).ifBlank { null },
+            speakRepliesAloud = Prefs.speakReplies(this),
+            strictVoice = Prefs.strictVoice(this),
+            permissions = listOf(
+                "Accessibility" to BridgeAccessibilityService.isConnected(),
+                "Notifications" to (android.provider.Settings.Secure.getString(contentResolver, "enabled_notification_listeners")?.contains(packageName) == true),
+                "SMS / Call" to (checkSelfPermission(android.Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED),
+                "Overlay" to Settings.canDrawOverlays(this),
+                "Microphone" to (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED),
+            ),
+            version = "6.1",
+            connectionDetail = buildString {
+                append("Relay: ").append(Prefs.connState(this@ComposeSettingsActivity))
+                if (BridgeService.isRunning) append(" · service running") else append(" · service stopped")
+                val err = Prefs.lastRelayError(this@ComposeSettingsActivity)
+                if (err.isNotBlank()) append("\nLast error: ").append(err)
+            },
+        )
+    }
+}
+
+/** Compose bot profile wired to ChatStore. */
+class ComposeBotProfileActivity : ComponentActivity() {
+    private lateinit var threadId: String
+    private var state by mutableStateOf(BotProfileUiState("", "circle", Color(0xFFFF5A36), null, null, true))
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        J.loadFonts(this)
+        threadId = intent.getStringExtra("thread") ?: "relay"
+        state = load()
+        setContent {
+            HermesTheme {
+                BotProfileScreen(
+                    state = state,
+                    onNameChange = { state = state.copy(name = it) },
+                    onShapeChange = { state = state.copy(shape = it) },
+                    onColorChange = { state = state.copy(color = it) },
+                    onTapFace = {},
+                    onPickModel = { startActivity(Intent(this, ComposeBotProfileActivity::class.java).putExtra("thread", threadId)) },
+                    onToggleVoice = { Prefs.setSpeakReplies(this, it); state = state.copy(speakReplies = it) },
+                    onSave = {
+                        val t = ChatStore.thread(this, threadId) ?: ChatStore.ensureRelay(this)
+                        val hex = "#%06X".format(0xFFFFFF and state.color.toArgb())
+                        ChatStore.updateThread(this, t.copy(title = state.name.ifBlank { t.title }, shape = state.shape, color = hex, model = state.model ?: t.model))
+                        if (threadId == "relay") { Prefs.setBotShape(this, state.shape); Prefs.setBotColor(this, hex) }
+                        J.toast(this, "Saved"); finish()
+                    },
+                    onTalk = { startActivity(Intent(this, ComposeHomeActivity::class.java)) },
+                    onBack = { finish() },
+                )
+            }
+        }
+    }
+
+    private fun load(): BotProfileUiState {
+        val t = ChatStore.thread(this, threadId) ?: ChatStore.ensureRelay(this)
+        val model = t.model.ifBlank { AiProviders.getActiveModel(this) }
+        return BotProfileUiState(t.title, t.shape, Color(CharacterFace.parseColor(t.color)),
+            model.ifBlank { null }, AiProviders.getActive(this)?.name, Prefs.speakReplies(this))
+    }
+}
+
+
+/* ------------------------- Compose dialogs ------------------------- */
+
+@Composable
+private fun ProviderDialogs(
+    showAdd: Boolean, preset: AiProviders.Preset?, showModels: Boolean,
+    models: List<String>, modelError: String?,
+    onClose: () -> Unit,
+    onPickPreset: (AiProviders.Preset) -> Unit,
+    onSave: (String, String, String, String) -> Unit,
+    onPickModel: (String) -> Unit,
+) {
+    if (showAdd) {
+        AlertDialog(
+            onDismissRequest = onClose,
+            title = { Text("Add provider") },
+            text = {
+                Column {
+                    AiProviders.presets.forEach { p ->
+                        Text(p.label, Modifier.fillMaxWidth().padding(vertical = 10.dp).clickable { onPickPreset(p) })
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+            containerColor = HermesColor.surfaceContainer,
+        )
+    }
+    if (preset != null) {
+        var name by remember(preset) { mutableStateOf(preset.label) }
+        var url by remember(preset) { mutableStateOf(preset.baseUrl) }
+        var key by remember(preset) { mutableStateOf("") }
+        var client by remember(preset) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = onClose,
+            title = { Text(preset.label) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
+                    OutlinedTextField(url, { url = it }, label = { Text("Base URL") }, singleLine = true)
+                    if (preset.authType == AiProviders.AUTH_OAUTH_NOUS) {
+                        OutlinedTextField(client, { client = it }, label = { Text("Portal client ID") }, singleLine = true)
+                    } else if (preset.authType == AiProviders.AUTH_API_KEY) {
+                        OutlinedTextField(key, { key = it }, label = { Text("API key") },
+                            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { onSave(name, url, key, client) }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+            containerColor = HermesColor.surfaceContainer,
+        )
+    }
+    if (showModels) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
+            androidx.compose.material3.Surface(
+                modifier = Modifier.fillMaxWidth(0.96f).fillMaxHeight(0.86f),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                color = HermesColor.surfaceContainer,
+            ) {
+                Column(Modifier.padding(18.dp)) {
+                    Text("Choose a model", style = HermesType.title, color = HermesColor.ink)
+                    Spacer(Modifier.height(10.dp))
+                    var q by remember { mutableStateOf("") }
+                    OutlinedTextField(
+                        value = q, onValueChange = { q = it },
+                        placeholder = { Text("Search or type a model id", color = HermesColor.dim) },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (modelError != null) {
+                        Text("Fetch failed: $modelError", color = HermesColor.error, style = HermesType.caption)
+                    } else if (models.isEmpty()) {
+                        Text("Fetching…", color = HermesColor.mute)
+                    }
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                        val filtered = models.filter { q.isBlank() || it.contains(q, true) }
+                        if (q.isNotBlank() && filtered.isEmpty()) {
+                            item {
+                                Text("Use custom model: $q", Modifier.fillMaxWidth().padding(vertical = 12.dp)
+                                    .clickable { onPickModel(q) }, color = HermesColor.accent2)
+                            }
+                        }
+                        items(filtered.size) { i ->
+                            val m = filtered[i]
+                            Text(m, Modifier.fillMaxWidth().padding(vertical = 10.dp).clickable { onPickModel(m) },
+                                color = HermesColor.body, style = HermesType.body)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(onClick = onClose, modifier = Modifier.align(androidx.compose.ui.Alignment.End)) { Text("Close") }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun GuideDialog(onClose: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val prompt = """
+Hermes relay setup:
+1. On your computer, clone/copy the hermes-bridge repo and run:
+   cd hermes-bridge/relay && npm i && node server.js
+   (tokens.env: AGENT_TOKEN + DEVICE_TOKEN, chmod 600)
+2. Expose port 3000 (Tailscale / reverse proxy) and set the app's Server URL
+   to wss://<host>/phone
+3. In the app: Settings → Connect. Paste the DEVICE_TOKEN shown in the app
+   into relay/tokens.env as DEVICE_TOKEN, restart relay.
+4. Copy relay/agent-listener.mjs + phone-auto-reply.mjs into your Hermes
+   runtime and run them as services so tool steps and replies flow.
+Commands the app understands: open <app>, search <x> and call, search <x> and
+write "msg", screenshot, volume, media, open settings, share, clipboard.
+""".trimIndent()
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
+        androidx.compose.material3.Surface(
+            modifier = Modifier.fillMaxWidth(0.96f).fillMaxHeight(0.8f),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+            color = HermesColor.surfaceContainer,
+        ) {
+            Column(Modifier.padding(18.dp)) {
+                Text("Relay setup guide", style = HermesType.title, color = HermesColor.ink)
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f)) {
+                    item { Text(prompt, style = HermesType.body, color = HermesColor.body) }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.Button(onClick = {
+                        val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("setup", prompt))
+                    }) { Text("Copy prompt") }
+                    androidx.compose.material3.TextButton(onClick = {
+                        val i = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, prompt)
+                        }
+                        ctx.startActivity(android.content.Intent.createChooser(i, "Share setup"))
+                    }) { Text("Share") }
+                    androidx.compose.material3.TextButton(onClick = onClose) { Text("Close") }
+                }
+            }
+        }
+    }
+}
+
+
+

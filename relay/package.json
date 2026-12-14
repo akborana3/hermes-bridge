@@ -1,0 +1,17 @@
+{
+  "name": "hermes-bridge-relay",
+  "version": "1.2.0",
+  "private": true,
+  "description": "Authenticated single-phone Hermes bridge relay",
+  "scripts": {
+    "start": "node --env-file=tokens.env server.js",
+    "test": "node --env-file=tokens.env test.js",
+    "test-agent": "node --test test-agent-intents.js test-agent-scheduler.js test-scheduler-store.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  }
+}

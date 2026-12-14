@@ -1,0 +1,29 @@
+<resources>
+    <style name="Theme.HermesBridge" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#FF5A36</item>
+        <item name="colorOnPrimary">#0B0C10</item>
+        <item name="colorSecondary">#FFB020</item>
+        <item name="colorSurface">#0E1014</item>
+        <item name="colorSurfaceContainer">#141821</item>
+        <item name="colorOnSurface">#EDEEF2</item>
+        <item name="colorOnSurfaceVariant">#8A90A0</item>
+        <item name="android:windowBackground">#06070A</item>
+        <item name="android:statusBarColor">#06070A</item>
+        <item name="android:navigationBarColor">#06070A</item>
+        <item name="android:colorAccent">#FF5A36</item>
+        <item name="materialAlertDialogTheme">@style/Theme.Hermes.Dialog</item>
+    </style>
+
+    <style name="Theme.Hermes.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">#141821</item>
+        <item name="colorOnSurface">#EDEEF2</item>
+        <item name="colorPrimary">#FF5A36</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="shapeAppearanceOverlay">@style/Shape.Hermes.Dialog</item>
+    </style>
+
+    <style name="Shape.Hermes.Dialog" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">28dp</item>
+    </style>
+</resources>

@@ -1,0 +1,38 @@
+# Hermes Bridge v4 — Work Order
+
+User request (verbatim intent):
+1. Upgrade app UI using https://aqualang89.github.io/shipnotes-components/components/speaking-orb/demo.html — downloaded at /data/workspace/hermes-bridge/reference/speaking-orb-demo.html and speaking-orb.js. Show text/captions like the demo when Hermes sends a message; download source and port it.
+2. Voice via third-party ElevenLabs API through https://monica.im/api/audio/speech (verified working: POST JSON {input, model:"elevenlabs", voice_id} with User-Agent Mozilla/5.0 → audio/mpeg). Support changing voice and saving voice selection. Voices: alloy, echo, fable, onyx, nova, shimmer, af_heart, af_bella, af_sarah, am_adam, am_michael.
+3. Instead of waiting for the old logic, user stops speaking → wait 3 seconds → send voice/text automatically. Upgrade chat UI using installed design skills (dark canvas, one accent, 4px spacing scale, tight tracking on large type, 45-75ch measure, elevated surfaces with 1px edge light + offset shadow, motion with transform/opacity under 300ms, no pure black, no neon/gradient text, real hierarchy).
+4. Chat box style upgrade.
+Use parallel subagents.
+
+## Source layout
+- Android app: /data/workspace/hermes-bridge/android/, Kotlin package ai.hermes.bridge.
+- Key files: MainActivity.kt (UI built programmatically in onCreate), OrbView.kt (native Canvas particle orb with 4 states), BridgeUi.kt helpers (code near bottom of OrbView.kt or a separate file — check), Prefs.kt, SettingsActivity.kt, CaptureService.kt (SpeechOutput object holding TextToSpeech), BridgeService.kt (handles inbound hermes_message → Prefs.setLastHermesMessage + broadcast + optional SpeechOutput.speak), ExtendedTools.kt (speak/speak_stop actions).
+- Build: cd /data/workspace/hermes-bridge/android && ANDROID_HOME=/opt/android-sdk gradle assembleDebug -Dorg.gradle.jvmargs=-Xmx4g --offline (gradle 8.7 on PATH). Output android/app/build/outputs/apk/debug/app-debug.apk.
+- Reference demo: /data/workspace/hermes-bridge/reference/speaking-orb-demo.html + speaking-orb.js (22KB). Read the JS. Key behaviour: states listening/thinking/searching/speaking/done; `say(text)` tokenizes into words, dispatches captions word-by-word with per-word reveal (AI words built from particles first, then real text lands), fades old lines; caption element `.cap` centered under orb, font 600 ~24px, letter-spacing -0.01em, text-wrap balance, color var(--cap). Words advance with time and TTS onsets; after speech ends state returns to `rest` (default listening) and fires `end`.
+- Design rules from scroll-craft: dark #07070c canvas, one accent (#ff96d6 used in demo for primary button), ink #f4f1fa, mute #a49db4, chip rgba(255,255,255,.05), hairline rgba(255,255,255,.1). No pure black. 1px top edge highlight on raised surfaces. 4px spacing base. Inputs 16px min font (Android: 15-16sp), 48dp min touch targets, corner radius one scale (e.g., 16dp cards, 12dp chips, pill for primary).
+
+## Division of work (two subagents, no file overlap)
+### Agent A — TTS engine + prefs (owns: new VoiceEngine.kt, Prefs.kt, CaptureService.kt SpeechOutput object, BridgeService.kt speak-back call site, ExtendedTools.kt speak action, AndroidManifest.xml if INTERNET permission missing)
+- Write `VoiceEngine.kt`: object with `speak(text, ctx, onStart, onDone/onError)` that POSTs to https://monica.im/api/audio/speech with JSON {input:text, model:"elevenlabs", voice_id: selectedVoice} and headers User-Agent Mozilla/5.0, Content-Type application/json. Use OkHttp (already a dependency — see build.gradle; if not, use HttpURLConnection from stdlib). Run network on Dispatchers.IO, play MP3 via android.media.MediaPlayer on main. Track speaking state, support stop(). Cache last successful voice in prefs. Handle HTTP errors gracefully with fallback to system TextToSpeech.
+- Voices list (constant): alloy, echo, fable, onyx, nova, shimmer, af_heart, af_bella, af_sarah, am_adam, am_michael. Default "af_heart".
+- Prefs.kt: add `voice(ctx): String` / `setVoice(ctx, v)` (key "voice_id", default "af_heart"). Also `ttsProvider(ctx)` optional if user can pick system vs ElevenLabs — default ElevenLabs.
+- Replace SpeechOutput.speak in CaptureService.kt so it calls VoiceEngine.speak (network voice) with system TTS as fallback. Keep `speaking` flag accurate, and `onStart/onDone` callbacks so the orb can animate. Keep speak_stop stopping MediaPlayer.
+- BridgeService.kt: where `Prefs.speakReplies(ctx)` → `SpeechOutput.speak(text)`, also call a `BridgeRuntime.ttsText = text` / broadcast so the UI can show the caption while speaking. Keep existing broadcast for HERMES_MESSAGE.
+- ExtendedTools.kt "speak" action should use the new engine.
+- SettingsActivity.kt is owned by Agent B, so DO NOT touch it. Expose a simple public API Agent B will call: `Prefs.voice(ctx)`, `Prefs.setVoice(ctx,v)`, and `VoiceEngine.VOICES` (List<String>).
+- Add INTERNET permission to AndroidManifest.xml if missing (verify with grep).
+- Build until BUILD SUCCESSFUL; report md5, what you changed, any skips.
+
+### Agent B — Speaking-orb captions + chat UI + 3s silence (owns: MainActivity.kt, OrbView.kt, SettingsActivity.kt, any new UI helper file e.g. ChatUi.kt — but NOT Prefs.kt, CaptureService.kt, BridgeService.kt, ExtendedTools.kt, VoiceEngine.kt, AndroidManifest.xml)
+- OrbView.kt: extend the existing native Canvas renderer with a `captions(text, onDone)` API or expose state: while `BridgeRuntime.ttsText` is non-empty, OrbView draws word-by-word caption text under the orb matching the demo: tokenize by whitespace, reveal words progressively (particles converge into glyphs feel — at minimum fade/slide each word in as it is spoken), keep 1-2 lines centered, font 600 ~18-20sp, letter spacing slight negative, color #f4f1fa, dim previous line. When speaking ends (SpeechOutput.speaking false), keep final caption visible then fade after ~4s. State map: SpeechOutput.speaking → speaking (done-green geometry per v3), command running → thinking, connected idle → listening.
+- MainActivity.kt: replace current chat area with a real chat UI. Use a scrollable message list (LinearLayout inside ScrollView) with two bubble styles: user bubbles (#1b1622 with pink 1px edge, right aligned, 16dp radius) and Hermes bubbles (#12121a with 1px edge, left aligned), timestamps optional, 14-15sp body. Show Hermes messages when arriving (ACTION_HERMES_MESSAGE broadcast + Prefs.lastHermesMessage on resume) as bubbles AND drive the orb caption via `orb.captions(text)`. Keep the typed input as a rounded 48dp field with 16sp text + primary pill Send button (#ff96d6 bg, #1b0c16 text), 1px hairline border, focus state. Tap orb = voice; tapping input = keyboard.
+- Voice: on orb tap start SpeechRecognizer as now; user stops speaking → via `onEndOfSpeech` (or after `onPartialResults` stops updating) schedule a 3-second Handler post that calls `send(text)` automatically with the last partial/final text, cancelling any pending dialog. Keep an explicit way to cancel (tap orb again). Update hint text: "Listening… auto-sends after you stop for 3s".
+- SettingsActivity.kt: add a Voice section with a voice picker (Spinner or button cycling through `VoiceEngine.VOICES`) that calls `Prefs.setVoice(ctx, selected)`, shows current voice (read `Prefs.voice(ctx)`), and a "Test voice" button calling SpeechOutput.speak("Hello from Hermes"). Keep all existing sections/prefs intact.
+- Use the design rules above. No emoji in UI. Keep accessibility, WS, dispatcher patterns intact.
+- Build until BUILD SUCCESSFUL; report md5, what you changed, any skips.
+
+## Deliverable
+Both agents build. Parent copies final APK to dist/hermes-bridge.apk, verifies strings (no telegram, has monica.im, has voice_id), publishes.

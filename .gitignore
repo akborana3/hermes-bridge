@@ -1,0 +1,32 @@
+# Build outputs
+android/build/
+android/app/build/
+android/.gradle/
+android/local.properties
+dist/
+*.apk
+*.aab
+*.idsig
+
+# Secrets — never commit
+keystore.jks
+*.jks
+*.keystore
+*.pem
+.env
+**/tokens.env
+
+# Runtime state and logs
+relay/node_modules/
+inbox.md
+relay/relay.log
+relay/history.jsonl
+relay/schedules.json
+relay/tts-cache/
+*.log
+auto-reply-state.json
+
+# OS cruft
+.DS_Store
+Thumbs.db
+*.zip

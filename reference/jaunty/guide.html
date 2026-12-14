@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#050506">
+  <title>Set up Jaunty</title>
+  <meta name="description" content="Install Jaunty on Ubuntu, connect your Android phone or browser, and send your first message to Hermes.">
+  <link rel="icon" href="../characters/icon.png">
+  <link rel="stylesheet" href="guide.css">
+  <script src="guide.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../"><img src="../characters/icon.png" width="32" height="32" alt="">Jaunty</a>
+  <nav aria-label="Site"><a href="#agent">Use an AI agent</a><a class="download" href="#app">Get Android</a></nav>
+</header>
+
+<main class="layout">
+  <header class="hero" id="overview">
+    <h1>Set up <em>Jaunty</em></h1>
+    <p class="lede">Run Hermes on your Ubuntu machine and chat with it from your phone or browser.</p>
+    <ol class="setup-path">
+      <li><a href="#before">Prepare your Ubuntu machine</a> and connect your devices to the same private network.</li>
+      <li><a href="#server">Install the server</a> and sign in to your model provider.</li>
+      <li>Connect the <a href="#app">Android app</a> or <a href="#browser">a web browser</a> and send your first message.</li>
+    </ol>
+  </header>
+
+  <nav class="toc" aria-label="On this page">
+    <h2><span>On this page</span><button class="toc-toggle" type="button" aria-expanded="false" aria-controls="section-links">On this page</button></h2>
+    <ol id="section-links">
+      <li><a href="#before">Before you start</a></li>
+      <li><a href="#network">1. Private network</a></li>
+      <li><a href="#server">2. Install the server</a></li>
+      <li><a href="#app">3. Install the app</a></li>
+      <li><a href="#pair">4. Pair your phone</a></li>
+      <li><a href="#first">5. Send a message</a></li>
+      <li><a href="#agent">Set up with an AI agent</a></li>
+      <li><a href="#computers">Bot computers</a></li>
+      <li><a href="#https">HTTPS and tools</a></li>
+      <li><a href="#browser">Web app</a></li>
+      <li><a href="#pages">Live pages</a></li>
+      <li><a href="#notifications">Notifications</a></li>
+      <li><a href="#doctor">Check and fix</a></li>
+      <li><a href="#update">Update</a></li>
+      <li><a href="#remove">Uninstall or start over</a></li>
+      <li><a href="#files">Where things live</a></li>
+      <li><a href="#security">Security</a></li>
+      <li><a href="#tested">What has been tested</a></li>
+    </ol>
+  </nav>
+
+  <article>
+    <section id="before">
+      <h2>Before you start</h2>
+      <ul>
+        <li><strong>An Ubuntu machine with systemd.</strong> Use Ubuntu 24.04 for the tested full install. Ubuntu 22.04 passed the stages before services start. Keep the machine on when you want to chat.</li>
+        <li><strong>A regular Linux login with sudo access.</strong> Open Terminal on that machine or log in by SSH as that user. Run the commands there unless a step tells you to use your phone or browser.</li>
+        <li><strong>Internet access from the server.</strong> The installer fetches system packages and application dependencies. You’ll need <code>curl</code>, <code>sha256sum</code> and <code>tar</code> for the download steps.</li>
+        <li><strong>Free space and ports.</strong> The doctor looks for more than 2 GiB free after installation. Jaunty uses port <code>8711</code> for clients and local ports <code>9121</code> and <code>8791</code> for its own services.</li>
+        <li><strong>A model provider login.</strong> Have your provider sign-in or API key ready if Hermes hasn’t been configured on this machine. Sign-in time and provider charges depend on your provider.</li>
+        <li><strong>An Android phone or a browser.</strong> The phone needs Android 7.0 or newer on 64-bit ARM. To use a browser, go from step 2 to the <a href="#browser">web app</a>.</li>
+      </ul>
+      <p>These steps use the installer introduced in server version 0.23.0. Check the server version in step 2 before downloading. The APK and server downloads are versioned separately.</p>
+      <fieldset class="progress" hidden>
+        <legend>Your setup checklist</legend>
+        <label><input type="checkbox" data-progress="network"> Network ready</label>
+        <label><input type="checkbox" data-progress="server"> Server installed</label>
+        <label><input type="checkbox" data-progress="client"> Client ready</label>
+        <label><input type="checkbox" data-progress="pair"> Device paired</label>
+        <label><input type="checkbox" data-progress="reply"> First reply received</label>
+      </fieldset>
+    </section>
+
+    <section id="network">
+      <h2>1. Put your devices on one private network</h2>
+      <fieldset class="network-picker" hidden>
+        <legend>Choose how you’ll connect</legend>
+        <div>
+          <label><input type="radio" name="network" value="tailscale" checked><span>Tailscale</span></label>
+          <label><input type="radio" name="network" value="lan"><span>Same Wi-Fi</span></label>
+        </div>
+      </fieldset>
+      <div data-network="tailscale">
+        <h3>Tailscale <span class="muted">· Recommended</span></h3>
+        <p>Get the client from <a href="https://tailscale.com/">Tailscale</a> on the phone or computer you’ll chat from, sign in, and connect. In step 2, the installer sets up Tailscale on Ubuntu if needed. If it prints a sign-in link, open it and connect the server to the same tailnet. Your tailnet’s access rules must let your device reach the server.</p>
+        <p class="muted">Allow time to install Tailscale and sign in. The default installer path hasn’t been tested end to end on a blank machine. The author’s server uses Tailscale.</p>
+      </div>
+      <div data-network="lan">
+        <h3>Same Wi-Fi</h3>
+        <p>Put your phone or browser on the same trusted network as the Ubuntu machine. The server can be wired to that network. Use the commands marked <strong>Same Wi-Fi</strong> throughout this guide. They use <code>--lan</code> to skip Tailscale and serve plain HTTP on a private IPv4 address.</p>
+        <p>The server and client need to stay on that network to connect. If Ubuntu has several private addresses, see <a href="#lan-address">Choose the LAN address</a>.</p>
+      </div>
+    </section>
+
+    <section id="server">
+      <h2>2. Install the server</h2>
+      <p>Open a terminal on the Ubuntu machine. Keep it open as you download, verify and run the installer.</p>
+
+      <h3>Download and verify</h3>
+      <p><a href="../jaunty-server-0.23.1.tar.gz">Server bundle 0.23.1</a> · <a href="../SHA256SUMS.txt">SHA256SUMS.txt</a></p>
+      <p>This downloads the archive and checksum list into your home folder. If the terminal says <code>curl</code> is missing, use the links above and put both files in your home folder before verifying.</p>
+      <p data-address-fallback>Replace <strong>this site's address</strong> in the commands with the scheme, hostname and any port of the download site, without the trailing slash.</p>
+      <div class="command" data-copy data-origin-command>
+        <span>Ubuntu terminal · download</span>
+        <pre>cd ~ &amp;&amp; curl -fLO "this site's address/jaunty-server-0.23.1.tar.gz" &amp;&amp; curl -fLO "this site's address/SHA256SUMS.txt"</pre>
+      </div>
+      <div class="command" data-copy>
+        <span>Ubuntu terminal · verify</span>
+        <pre>cd ~ &amp;&amp; awk '$2 == "jaunty-server-0.23.1.tar.gz"' SHA256SUMS.txt | sha256sum -c -</pre>
+      </div>
+      <p>Continue only when you see <code>jaunty-server-0.23.1.tar.gz: OK</code>. If the command fails or the archive is missing from the checksum list, download both files again from the same site and repeat the check.</p>
+
+      <h3>Unpack and run</h3>
+      <div class="command" data-copy data-network="tailscale">
+        <span>Ubuntu terminal · Tailscale</span>
+        <pre>tar xzf jaunty-server-0.23.1.tar.gz &amp;&amp; cd jaunty-server-0.23.1 &amp;&amp; bash install.sh</pre>
+      </div>
+      <div class="command" data-copy data-network="lan">
+        <span>Ubuntu terminal · Same Wi-Fi</span>
+        <pre>tar xzf jaunty-server-0.23.1.tar.gz &amp;&amp; cd jaunty-server-0.23.1 &amp;&amp; bash install.sh --lan</pre>
+      </div>
+      <p>The installer asks for administrator access when it needs to install missing system packages or Node.js 24 and npm from NodeSource, or to let its four user services run after logout. If your sudo password prompt shows no characters as you type, finish typing and press Enter. If you already have Node.js 24 or newer and npm, keep that Node executable in place because the service uses its path.</p>
+      <p data-network="tailscale">On the Tailscale path, administrator access may also be needed to install Tailscale and connect this machine. Open the sign-in link if prompted.</p>
+      <p>Jaunty installs a private copy of Hermes Agent v0.23.2 with six patches. Any existing <code>~/.hermes/hermes-agent</code> stays in place. If <code>~/.hermes</code> already has a model and login, Jaunty copies the model choice and links to the credentials. Otherwise, when you see “Choose your AI provider and sign in to use it with Jaunty.”, follow Hermes’s model picker to choose your model and authenticate.</p>
+      <p>The installer writes your <strong>Phone address</strong>, starts the services and runs the doctor. The clean LAN run ended with these lines. Your home directory will appear in the last line.</p>
+      <div class="output"><pre>ok Local API, Hermes and hub
+…
+All set. To connect a phone or browser, run: /home/jaunty/.local/bin/studio pair</pre></div>
+      <p>If you see a <code>FAIL</code>, go to <a href="#doctor">Check and fix</a>. If the installer stops during a stage, read the message above the stop and use the retry command it prints after addressing the cause. If it needs your systemd login session, log in directly or by SSH as your regular user and retry.</p>
+
+      <details id="lan-address" data-network="lan">
+        <summary>Choose the LAN address</summary>
+        <p>Use this if the installer can’t choose an address or the printed address belongs to the wrong interface. Find the private IPv4 on the interface connected to your network.</p>
+        <div class="command" data-copy><span>Ubuntu terminal</span><pre>ip -4 addr show up</pre></div>
+        <p>Replace <code>PRIVATE_IPV4</code> with that address, omitting the slash and prefix length. Run this from the unpacked folder. Keep the same address after <code>--lan</code> when you run the installer again.</p>
+        <div class="command" data-copy><span>Ubuntu terminal</span><pre>bash install.sh --lan PRIVATE_IPV4</pre></div>
+      </details>
+    </section>
+
+    <section id="app">
+      <h2>3. Install the Android app</h2>
+      <div class="split">
+        <div>
+          <p>On your phone, download <a href="../jaunty-0.23.1.apk" data-apk>Jaunty 0.23.1 for Android (112 MB)</a> and open the APK. Allow your browser or file manager to install apps when Android asks, then open Jaunty.</p>
+          <p>Download time depends on your connection. You’re ready when Jaunty offers <strong>Scan pairing code</strong> and <strong>Enter pairing code</strong>.</p>
+        </div>
+        <figure class="qr" data-qr="https://jaunty.sunnydx.dev/jaunty-0.23.1.apk" hidden>
+          <img src="apk-qr.svg" width="132" height="132" alt="QR code for the Android APK">
+          <figcaption>Scan to download</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="pair">
+      <h2>4. Pair your phone</h2>
+      <p>Open Jaunty first, then run this on Ubuntu. The QR, <strong>URL</strong>, eight-character <strong>Code</strong>, and <strong>Link</strong> it prints belong to one pairing. Use it once within 10 minutes.</p>
+      <div class="command" data-copy><span>Ubuntu terminal</span><pre>~/.local/bin/studio pair</pre></div>
+      <ol>
+        <li>Tap <strong>Scan pairing code</strong> and point the phone at the terminal QR. Or tap <strong>Enter pairing code</strong>, fill <strong>Server address</strong> and <strong>Pairing code</strong> from the terminal, then tap <strong>Continue</strong>.</li>
+        <li>On <strong>Pair with this server?</strong>, check the address. Wait for <strong>Jaunty server found</strong>, then tap <strong>Pair</strong>. Jaunty opens <strong>Chats</strong>.</li>
+      </ol>
+      <p data-network="tailscale">If the phone can’t reach the server, make sure Tailscale is connected on the phone and both devices are on the same tailnet. Then tap <strong>Retry</strong>.</p>
+      <p data-network="lan">If the phone can’t reach the server, check that both devices are on the same trusted network and that the printed URL uses the server’s private address. Then tap <strong>Retry</strong>.</p>
+      <p>If the code is invalid, expired or already used, run the pairing command again and use the new output.</p>
+    </section>
+
+    <section id="first">
+      <h2>5. Send your first message</h2>
+      <p>In <strong>Chats</strong>, open Hermes. Type “What can you help me with?” in the message field at the bottom, then tap the up arrow. Your bot’s reply appears in the conversation.</p>
+      <p>If there’s no reply, read any error in the chat and run the <a href="#doctor">doctor</a>. A passing doctor confirms the model is configured and Hermes is reachable. If the chat reports a provider sign-in problem, <a href="#provider">open Hermes’s model picker</a> for this install.</p>
+      <figure class="app-example"><img src="img/chat.webp" loading="lazy" alt="A chat with the message field below the conversation and the attachment button on its left."><figcaption>A conversation with a named bot in the web app.</figcaption></figure>
+    </section>
+
+    <section id="agent">
+      <h2>Set up with an AI agent</h2>
+      <p>If you already have a coding agent with terminal access on the Ubuntu machine, paste the prompt for your network into it. Stay available for passwords and sign-ins.</p>
+      <p data-address-fallback>Replace <strong>this site's address</strong> in the prompt with the scheme, hostname and any port of the download site, without the trailing slash.</p>
+      <div class="command prompt" data-copy data-origin-command data-network="tailscale">
+        <span>Prompt · Tailscale</span>
+        <pre>Set up Jaunty on this Ubuntu machine as my regular user. Check that I’m in a systemd login session with sudo access, and that curl, tar and sha256sum are available. I’ll connect the client to the same Tailscale tailnet. Pause for passwords, provider choices or sign-ins so I can handle them.
+
+Run in order, stopping if any step fails:
+cd ~ &amp;&amp; curl -fLO "this site's address/jaunty-server-0.23.1.tar.gz" &amp;&amp; curl -fLO "this site's address/SHA256SUMS.txt"
+awk '$2 == "jaunty-server-0.23.1.tar.gz"' SHA256SUMS.txt | sha256sum -c -
+tar xzf jaunty-server-0.23.1.tar.gz &amp;&amp; cd jaunty-server-0.23.1 &amp;&amp; bash install.sh
+
+Only unpack if the checksum reports OK for jaunty-server-0.23.1.tar.gz. Keep access on the tailnet. If installation stops, read its message and retry with the same network mode after addressing the cause. Finish by running ~/.local/bin/studio doctor and showing me its output. Once required checks pass, run ~/.local/bin/studio pair and show the pairing output to me here.</pre>
+      </div>
+      <div class="command prompt" data-copy data-origin-command data-network="lan">
+        <span>Prompt · Same Wi-Fi</span>
+        <pre>Set up Jaunty on this Ubuntu machine as my regular user. Check that I’m in a systemd login session with sudo access, and that curl, tar and sha256sum are available. I’ll use the client on the same trusted network. Pause for passwords, provider choices or sign-ins so I can handle them.
+
+Run in order, stopping if any step fails:
+cd ~ &amp;&amp; curl -fLO "this site's address/jaunty-server-0.23.1.tar.gz" &amp;&amp; curl -fLO "this site's address/SHA256SUMS.txt"
+awk '$2 == "jaunty-server-0.23.1.tar.gz"' SHA256SUMS.txt | sha256sum -c -
+tar xzf jaunty-server-0.23.1.tar.gz &amp;&amp; cd jaunty-server-0.23.1 &amp;&amp; bash install.sh --lan
+
+Only unpack if the checksum reports OK for jaunty-server-0.23.1.tar.gz. Keep access on the trusted LAN and leave Tailscale out of the setup. If installation stops, read its message and retry with the same network mode after addressing the cause. Finish by running ~/.local/bin/studio doctor and showing me its output. Once required checks pass, run ~/.local/bin/studio pair and show the pairing output to me here.</pre>
+      </div>
+      <p>Once the server is ready, <a href="#app">install the app</a> and pair. Ask for fresh pairing output if the code expires while you’re installing the app.</p>
+    </section>
+
+    <section id="computers">
+      <h2>Bot computers</h2>
+      <p>On amd64 Ubuntu, you can give a named bot a desktop it can see and control. The default Hermes bot can’t be given a desktop through bot creation. In testing, an idle desktop used roughly 140 MB of RAM.</p>
+      <p>Run this on your Jaunty server. Allow time to download Chrome and the desktop packages. The installer asks for administrator access to set up packages, the display service and its permissions.</p>
+      <div class="command" data-copy data-network="tailscale"><span>Ubuntu terminal · Tailscale</span><pre>bash ~/.local/share/hermes-studio-app/app/install.sh --with-computers</pre></div>
+      <div class="command" data-copy data-network="lan"><span>Ubuntu terminal · Same Wi-Fi</span><pre>bash ~/.local/share/hermes-studio-app/app/install.sh --lan --with-computers</pre></div>
+      <p>This installs Google Chrome from Google’s apt repository, the desktop packages, and the computer-use driver at <code>~/.local/bin/cua-driver</code>. Jaunty’s sudo rule uses a root-owned helper to set up displays and permits the service commands that start or restart them.</p>
+      <ol>
+        <li>In <strong>Chats</strong>, tap the plus button, choose <strong>New bot</strong>, fill in <strong>Name</strong> and tap <strong>Create bot</strong>.</li>
+        <li>Open the bot from <strong>Computers</strong>. Ask it to open Chrome. You can watch the desktop while the bot works.</li>
+      </ol>
+      <p>A bot can be created even if its desktop fails to start. If it’s missing from <strong>Computers</strong>, check the display entries in the <a href="#doctor">doctor</a>. For a connected desktop that needs recovery, use <strong>Restart computer</strong> in its menu. Save open work first.</p>
+    </section>
+
+    <section id="https">
+      <h2>HTTPS and connecting tools</h2>
+      <p data-network="lan">Same Wi-Fi uses plain HTTP. The HTTPS setup below requires Tailscale. To use it, connect your client to Tailscale and <a href="#network">choose Tailscale</a> before following the commands.</p>
+      <div data-network="tailscale">
+        <p>Use HTTPS if a tool needs a secure sign-in callback or you want browser notifications. Connect the client to the server’s tailnet, then run:</p>
+        <div class="command" data-copy><span>Ubuntu terminal · Tailscale</span><pre>bash ~/.local/share/hermes-studio-app/app/install.sh --https</pre></div>
+        <p>Administrator access lets Tailscale Serve forward HTTPS to Jaunty on the same server. Open the printed address ending in <code>.ts.net/app/</code>. It stays inside your tailnet. HTTPS serving was verified on a real server using the command below. The installer flag itself hasn’t been tested end to end.</p>
+        <details>
+          <summary>See the Tailscale Serve command</summary>
+          <p>The installer uses this command when needed and saves the HTTPS address for tool sign-ins in <code>server.env</code>. Use the installer command above to configure both.</p>
+          <div class="command" data-copy><span>Command used by the installer</span><pre>sudo tailscale serve --bg --https=443 http://127.0.0.1:8711</pre></div>
+        </details>
+      </div>
+      <h3>Connect an app or tool</h3>
+      <ol>
+        <li>Open <strong>Settings</strong> and choose <strong>Connections</strong>.</li>
+        <li>Under <strong>Apps on your account</strong>, tap <strong>Connect</strong> for an available app and complete its sign-in. These hosted apps depend on your Nous account having them enabled. Every bot can use them once connected.</li>
+        <li>Under <strong>Tools for each bot</strong>, choose a bot, then a tool. Follow the tool’s prompts and grant only the access you want that bot to have. Some tools require service credentials or a sign-in in your browser.</li>
+      </ol>
+    </section>
+
+    <section id="browser">
+      <h2>Use the web app</h2>
+      <p>You can pair a browser as soon as the server is installed. Open it on a device on the same tailnet or trusted LAN. Each browser needs its own pairing.</p>
+      <div class="command" data-copy><span>Ubuntu terminal</span><pre>~/.local/bin/studio pair</pre></div>
+      <p>Open the printed <strong>Link</strong>, choose <strong>Continue in this browser</strong> and confirm with <strong>Pair</strong>. Or open <code>/app/</code> at the printed <strong>URL</strong>, select <strong>Enter pairing code</strong> and use the printed code. Generate a fresh code if you’ve already used it on another device or 10 minutes have passed.</p>
+      <p>If you enabled <a href="#https">HTTPS</a>, open the HTTPS address ending in <code>/app/</code> and use the code there. Once you see <strong>Chats</strong>, <a href="#first">send your first message</a>. Plain HTTP works for chat. The browser requires a secure page for notifications, camera and microphone access.</p>
+      <figure class="app-example"><img src="img/browser-pair.webp" loading="lazy" alt="Browser pairing screen with one field for the eight-character code and a Continue button."><figcaption>When you open the web app at your server’s address, you only need to enter the pairing code.</figcaption></figure>
+    </section>
+
+    <section id="pages">
+      <h2>Live pages</h2>
+      <p>In Jaunty 0.23.0, ask a bot for something “as a live page.” For example, ask it to “Show a sample weekly budget as a live page.” A chart, table or dashboard appears in the chat in your theme. Tap it to open it full screen.</p>
+      <p>Live pages were verified with a real bot in the web app at phone and desktop widths. The Android build includes them, and they haven’t been tested on a physical Android phone yet.</p>
+    </section>
+
+    <section id="notifications">
+      <h2>Notifications</h2>
+      <h3>Android</h3>
+      <p>Open <strong>Settings</strong>, choose <strong>Notifications</strong> and turn on <strong>Notifications</strong>. If Android has blocked them, tap <strong>Allow notifications</strong>. Choose what you want to hear about under <strong>Notify me about</strong>.</p>
+      <p>Turn on <strong>Background connection</strong> for replies while the app is closed. If Android pauses the connection, check <strong>Battery</strong> on the same screen. Open Jaunty after restarting your phone. There’s no push service, so notifications depend on the connection to your server.</p>
+      <h3>Browser</h3>
+      <p>Pair at the <a href="#https">HTTPS address</a>, then open <strong>Settings</strong>, choose <strong>Notifications</strong> and select <strong>Allow notifications</strong> if prompted. Keep the tab open in the background. Over plain HTTP, the browser shows <strong>Not available on this page</strong> in notification settings.</p>
+    </section>
+
+    <section id="doctor">
+      <h2>Check and fix</h2>
+      <p>Run the doctor on Ubuntu as the user who installed the server. Use the JSON version if you need machine-readable results.</p>
+      <div class="command" data-copy><span>Read the checks</span><pre>~/.local/bin/studio doctor</pre></div>
+      <div class="command" data-copy><span>Read the checks as JSON</span><pre>~/.local/bin/studio doctor --json</pre></div>
+      <p><code>ok</code> means a check passed. <code>FAIL</code> means a required check failed and the doctor exits with code 1. <code>skip</code> means an optional check didn’t pass. The doctor prints the repair command next to each <code>FAIL</code> or <code>skip</code>. Run the check again after a repair. A passing phone address check is a test from the server itself. Use <a href="#pair">pairing</a> to check reachability from your phone.</p>
+      <p>These are the repair commands for a standard bundle install. For Same Wi-Fi, keep <code>--lan</code> on installer repairs and include the address if you selected one explicitly. The HTTPS repair requires Tailscale.</p>
+
+      <details open>
+        <summary>Required checks and fixes</summary>
+        <dl class="checks">
+          <div>
+            <dt>Node.js 24 or newer · Local API, Hermes and hub · Phone address · Model configured</dt>
+            <dd>
+              <p>These checks point to the installed installer. If only the model check fails, the installer opens the picker when Jaunty has no model set.</p>
+              <div class="command" data-copy data-network="tailscale"><span>Tailscale</span><pre>bash ~/.local/share/hermes-studio-app/app/install.sh</pre></div>
+              <div class="command" data-copy data-network="lan"><span>Same Wi-Fi</span><pre>bash ~/.local/share/hermes-studio-app/app/install.sh --lan</pre></div>
+            </dd>
+          </div>
+          <div>
+            <dt>Each of the four user services is active and enabled</dt>
+            <dd>
+              <p>Run the line for the service named in the failure.</p>
+              <div class="command" data-copy><span>Hermes serve</span><pre>systemctl --user enable --now hermes-studio-app-serve</pre></div>
+              <div class="command" data-copy><span>Hub</span><pre>systemctl --user enable --now hermes-studio-app-hub</pre></div>
+              <div class="command" data-copy><span>Server</span><pre>systemctl --user enable --now hermes-studio-app-server</pre></div>
+              <div class="command" data-copy><span>Scheduler</span><pre>systemctl --user enable --now hermes-studio-app-scheduler</pre></div>
+            </dd>
+          </div>
+          <div>
+            <dt>Services run after logout</dt>
+            <dd><div class="command" data-copy><span>Enable lingering for your login</span><pre>sudo loginctl enable-linger "$(id -un)"</pre></div></dd>
+          </div>
+          <div>
+            <dt>Pinned Hermes with all patches</dt>
+            <dd>
+              <p>Use <code>--own-hermes</code> to repair Jaunty’s private Hermes or move an older install to it.</p>
+              <div class="command" data-copy data-network="tailscale"><span>Tailscale</span><pre>bash ~/.local/share/hermes-studio-app/app/install.sh --own-hermes</pre></div>
+              <div class="command" data-copy data-network="lan"><span>Same Wi-Fi</span><pre>bash ~/.local/share/hermes-studio-app/app/install.sh --lan --own-hermes</pre></div>
+            </dd>
+          </div>
+          <div>
+            <dt>Scheduler heartbeat within one minute</dt>
+            <dd><div class="command" data-copy><span>Restart the scheduler</span><pre>systemctl --user restart hermes-studio-app-scheduler</pre></div></dd>
+          </div>
+          <div>
+            <dt>More than 2 GiB free for Jaunty</dt>
+            <dd>
+              <div class="command" data-copy><span>Clear uv’s download cache</span><pre>uv cache clean</pre></div>
+              <p>If the check still fails, free more space on the filesystem that holds Jaunty’s data.</p>
+            </dd>
+          </div>
+        </dl>
+      </details>
+
+      <details>
+        <summary>Optional checks and fixes</summary>
+        <dl class="checks">
+          <div><dt>Web app</dt><dd>Use the same installer repair under Required checks to restore the bundled web app. Make sure you installed a bundle that includes it.</dd></div>
+          <div><dt>HTTPS for tool sign-ins and notifications</dt><dd>Run the installer command in <a href="#https">HTTPS and connecting tools</a>.</dd></div>
+          <div>
+            <dt>Chrome for measuring pages · Bot display service · Desktop packages · Chrome executable · Computer-use driver · Passwordless display permissions · Desktop configuration</dt>
+            <dd>Run the installer command in <a href="#computers">Bot computers</a>. The executable checks look for <code>/usr/bin/google-chrome-stable</code> and <code>~/.local/bin/cua-driver</code>. The configuration check appears if the doctor can’t read the desktop configuration.</dd>
+          </div>
+          <div>
+            <dt>Each configured local desktop service is active</dt>
+            <dd>
+              <p>Replace <code>DISPLAY_NUMBER</code> with the number from the failing <code>hermes-display@</code> entry, or copy the exact command the doctor prints.</p>
+              <div class="command" data-copy><span>Restart the named desktop service</span><pre>sudo systemctl restart hermes-display@DISPLAY_NUMBER.service</pre></div>
+            </dd>
+          </div>
+        </dl>
+      </details>
+
+      <details id="provider">
+        <summary>Open the model picker again</summary>
+        <p>If the chat reports a provider sign-in problem, this opens the same Hermes picker used during setup for the private Hermes install. If you reused an existing Hermes login, Jaunty can share those credential files. Once you’ve signed in, send another chat message.</p>
+        <div class="command" data-copy><span>Ubuntu terminal · private Hermes</span><pre>cd ~/.local/share/hermes-studio-app/hermes-agent &amp;&amp; HERMES_HOME="$HOME/.local/share/hermes-studio-app/hermes" ./venv/bin/python -m hermes_cli.main model</pre></div>
+      </details>
+    </section>
+
+    <section id="update">
+      <h2>Update</h2>
+      <h3>Server</h3>
+      <p>Your phone is paired with Jaunty. Updating Hermes through a Jaunty server release keeps that pairing when you keep the same Jaunty data and configuration. Chat and desktop features use the Hermes integration tested with that release.</p>
+      <p>Download and verify the newer bundle as in <a href="#server">step 2</a>. Unpack it in a separate folder outside the installed <code>app</code> folder. From the newly unpacked bundle, run:</p>
+      <div class="command" data-copy data-network="tailscale"><span>Ubuntu terminal · Tailscale</span><pre>bash install.sh</pre></div>
+      <div class="command" data-copy data-network="lan"><span>Ubuntu terminal · Same Wi-Fi</span><pre>bash install.sh --lan</pre></div>
+      <p>Carry over the installer flags you used, including any explicit LAN address. If you enabled bot desktops on an older install, include <code>--with-computers</code> to update their service references. The tested update took about 6 seconds after unpacking. Jaunty keeps its data in your home directory and may briefly stop services while it replaces the app.</p>
+      <p>Wait for the doctor and <strong>All set</strong>. Send a message from your paired client. You can then delete the unpacked folder from a standard bundle install.</p>
+      <h3>Android</h3>
+      <p>Download the newer APK and open it. Android can update the app in place when the package and signing key match and the build is eligible to update. Your chats are stored on the server.</p>
+    </section>
+
+    <section id="remove">
+      <h2>Uninstall or start over</h2>
+      <p>Jaunty has no server uninstall command. To remove a bundle install, first stop and disable the four user services. If you installed bot desktops, remove their system units and helpers before deleting the installed app.</p>
+      <div class="command" data-copy><span>Ubuntu terminal · stop and disable Jaunty</span><pre>systemctl --user disable --now hermes-studio-app-serve hermes-studio-app-hub hermes-studio-app-server hermes-studio-app-scheduler</pre></div>
+      <p>If this machine’s display services all belong to this Jaunty install, the display installer can disable loaded instances and remove its shared template, helper, sudoers rule and launcher links. On a shared machine, identify the instances and files owned by your install before removing them.</p>
+      <div class="command" data-copy><span>Optional · remove bot display services</span><pre>bash ~/.local/share/hermes-studio-app/app/infra/displays/install.sh --uninstall</pre></div>
+      <p>Remove the four matching <code>.service</code> files under <code>~/.config/systemd/user/</code> and the <code>~/.local/bin/studio</code> link. For desktops, check the remaining per-display drop-ins and state listed below. The display uninstall leaves installed packages and Chrome’s apt source in place.</p>
+      <p>To start with empty Jaunty data, back up what you want to keep before removing <code>~/.local/share/hermes-studio-app</code> and <code>~/.config/hermes-studio-app</code>. Removing them deletes server-side data and pairings. Keep <code>~/.hermes</code> if it belongs to a separate Hermes install. To start over, return to <a href="#server">step 2</a> and pair again.</p>
+    </section>
+
+    <section id="files">
+      <h2>Where things live</h2>
+      <dl class="locations">
+        <div><dt><code>~/.local/share/hermes-studio-app/</code></dt><dd>The installed <code>app/</code>, private <code>hermes-agent/</code>, Jaunty’s <code>hermes/</code> home, <code>studio.db</code> and assets. Back up this directory and any provider files linked from <code>~/.hermes</code> to retain access to an existing login.</dd></div>
+        <div><dt><code>~/.config/hermes-studio-app/</code></dt><dd><code>server.env</code> holds connection settings shared by the server and CLI. This directory also holds <code>serve.env</code>, <code>studio.env</code>, <code>hub-token</code>, <code>computers.yaml</code> and per-display settings under <code>displays/</code> when used.</dd></div>
+        <div><dt><code>~/.config/systemd/user/</code></dt><dd>The <code>.service</code> files for <code>hermes-studio-app-serve</code>, <code>hermes-studio-app-hub</code>, <code>hermes-studio-app-server</code> and <code>hermes-studio-app-scheduler</code>.</dd></div>
+        <div><dt><code>~/.local/bin/</code> and <code>~/.local/share/uv/</code></dt><dd>The installer links <code>studio</code> in the first directory and installs <code>uv</code> if missing. The second directory held the uv cache in the clean install.</dd></div>
+        <div><dt>Optional desktop files</dt><dd><code>/etc/systemd/system/hermes-display@.service</code> and its <code>hermes-display@&lt;number&gt;.service.d/50-hermes-studio-app.conf</code> instance drop-ins. The helper is <code>/usr/local/libexec/jaunty-&lt;uid&gt;/install-instance.sh</code> and its rule is <code>/etc/sudoers.d/jaunty-displays-&lt;uid&gt;</code>. Your login has <code>~/.local/bin/hermes-display-env</code>, <code>~/.local/bin/hermes-display-chrome</code>, <code>~/.local/bin/cua-driver</code> and <code>~/.local/share/hermes-displays/</code>, which includes each display’s Chrome profile.</dd></div>
+        <div><dt>System dependencies</dt><dd>Ubuntu packages, Node.js and npm, and Tailscale on that path. If the desktop installer added Google’s Chrome apt source, it used <code>/etc/apt/sources.list.d/google-chrome.list</code> and <code>/usr/share/keyrings/jaunty-chrome.asc</code>. Other software can share these dependencies and system settings.</dd></div>
+      </dl>
+    </section>
+
+    <section id="security">
+      <h2>Security</h2>
+      <ul>
+        <li>Keep Jaunty’s port <code>8711</code> private. Tailscale encrypts traffic inside your tailnet. LAN mode uses unencrypted HTTP, so use it only on a network you trust. Leave router port forwarding off.</li>
+        <li>Keep the pairing QR, code and link private. Anyone who can reach the server and use one before you do can pair that device. If a device is lost or shared, use the device list and revoke its pairing.</li>
+        <li>Hermes uses your provider credentials from the server to authenticate with the provider. Jaunty’s client connects to your server. Connected tools can access whatever you authorize.</li>
+        <li>Bot desktops have separate displays and Chrome profiles. They run as your Linux user and can access files that user can access.</li>
+        <li>A checksum checks the download against the published file list. The checksum list comes from the same site, so use a site you trust.</li>
+      </ul>
+      <div class="command" data-copy><span>List paired devices</span><pre>~/.local/bin/studio devices</pre></div>
+      <p>Replace <code>DEVICE_ID</code> with the <code>id</code> from the list for the device you want to remove.</p>
+      <div class="command" data-copy><span>Revoke a device</span><pre>~/.local/bin/studio revoke DEVICE_ID</pre></div>
+    </section>
+
+    <section id="tested">
+      <h2>What has been tested</h2>
+      <p>Installer and feature checks from November 18, 2026.</p>
+      <table>
+        <thead><tr><th scope="col">Setup</th><th scope="col">Result</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Clean Ubuntu 24.04, LAN</th><td>Four services active and doctor passed in 2 min 28 s with a test model entry in place. All four returned after reboot. An unchanged rerun took 1.3 s. Updating from a newer bundle took about 6 s.</td></tr>
+          <tr><th scope="row">Ubuntu 22.04</th><td>Pre-service stages passed. The full install hasn’t been tested yet.</td></tr>
+          <tr><th scope="row">Tailscale on a blank machine</th><td>The author’s server uses Tailscale. The default installer path on a blank machine hasn’t been tested end to end.</td></tr>
+          <tr><th scope="row">Tailscale HTTPS</th><td>The web app loaded with a valid certificate using Tailscale Serve on a real server. The installer’s <code>--https</code> flag hasn’t been tested end to end.</td></tr>
+          <tr><th scope="row">Bot computers</th><td><code>--with-computers</code> ran on a real Ubuntu server. Seven desktops started and the doctor reported them.</td></tr>
+          <tr><th scope="row">New provider account</th><td>A first reply with a brand-new account hasn’t been tested yet.</td></tr>
+          <tr><th scope="row">Live pages</th><td>Verified with a real bot in the web app at phone and desktop widths. Included in the Android build, with physical phone testing still pending.</td></tr>
+          <tr><th scope="row">iOS</th><td>No iOS app yet.</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </article>
+</main>
+<footer><a href="../">Jaunty</a><span>Android 0.23.1 · Server 0.23.1</span></footer>
+</body>
+</html>

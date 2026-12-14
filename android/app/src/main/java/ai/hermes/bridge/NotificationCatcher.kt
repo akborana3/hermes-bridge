@@ -1,0 +1,87 @@
+package ai.hermes.bridge
+
+import android.app.RemoteInput
+import android.content.Intent
+import android.os.Bundle
+import android.service.notification.NotificationListenerService
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * NotificationListenerService: lists active notifications, dismisses, opens
+ * (launches the source app) and replies via remote input when available.
+ */
+class NotificationCatcher : NotificationListenerService() {
+
+    companion object {
+        @Volatile private var instance: NotificationCatcher? = null
+
+        fun isConnected(): Boolean = instance != null
+
+        fun list(): JSONObject {
+            val svc = instance ?: throw IllegalStateException("notification listener not connected")
+            val arr = JSONArray()
+            for (sbn in svc.activeNotifications) {
+                val extras = sbn.notification.extras
+                arr.put(
+                    JSONObject()
+                        .put("key", sbn.key)
+                        .put("app", sbn.packageName)
+                        .put("title", extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString() ?: "")
+                        .put("text", extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString() ?: "")
+                )
+            }
+            return JSONObject().put("notifications", arr)
+        }
+
+        fun action(params: JSONObject): JSONObject {
+            val svc = instance ?: throw IllegalStateException("notification listener not connected")
+            val key = params.optString("key")
+            when (params.optString("act")) {
+                "dismiss" -> svc.cancelNotification(key)
+                "open" -> {
+                    val sbn = svc.activeNotifications.firstOrNull { it.key == key }
+                        ?: throw IllegalArgumentException("notification not found: $key")
+                    val pkg = sbn.packageName
+                    val intent = svc.packageManager.getLaunchIntentForPackage(pkg)
+                        ?: throw IllegalStateException("no launch intent for $pkg")
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    svc.startActivity(intent)
+                }
+                "reply" -> reply(svc, key, params.optString("text"))
+                else -> throw IllegalArgumentException("unknown act: ${params.optString("act")}")
+            }
+            return JSONObject().put("done", true)
+        }
+
+        private fun reply(svc: NotificationCatcher, key: String, text: String) {
+            val sbn = svc.activeNotifications.firstOrNull { it.key == key }
+                ?: throw IllegalArgumentException("notification not found: $key")
+            val actions = sbn.notification.actions
+                ?: throw IllegalStateException("notification has no actions")
+            val remote = actions.firstOrNull { a ->
+                a.remoteInputs?.any { it.allowFreeFormInput } == true
+            } ?: throw IllegalStateException("no remote-input action for reply")
+            val actionIntent = remote.actionIntent
+                ?: throw IllegalStateException("reply action has no actionIntent")
+            val fillIn = Intent()
+            val results = Bundle()
+            for (ri in remote.remoteInputs) {
+                results.putCharSequence(ri.resultKey, text)
+            }
+            RemoteInput.addResultsToIntent(remote.remoteInputs, fillIn, results)
+            actionIntent.send(svc, 0, fillIn)
+        }
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        instance = this
+        BridgeContextHolder.init(this)
+    }
+
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
+}

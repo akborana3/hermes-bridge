@@ -1,0 +1,11 @@
+'use strict';
+const assert = require('node:assert/strict');
+const { parseSchedule, nextRun } = require('./scheduler');
+const now = new Date('2026-12-04T10:00:00Z');
+const s = parseSchedule({ name:'Morning brief', prompt:'Summarize my notifications', at:'08:30', timezone:'Asia/Kolkata', repeat:'daily' }, now);
+assert.equal(s.name, 'Morning brief');
+assert.equal(s.repeat, 'daily');
+assert.ok(s.next_run_at > now.toISOString());
+assert.throws(() => parseSchedule({name:'x',prompt:'y',at:'25:90',timezone:'UTC',repeat:'daily'}, now));
+assert.throws(() => parseSchedule({name:'x',prompt:'y',at:'08:00',timezone:'UTC',repeat:'every-1s'}, now));
+console.log('schedule parser cases pass');

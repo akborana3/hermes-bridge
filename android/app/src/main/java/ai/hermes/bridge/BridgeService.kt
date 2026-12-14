@@ -1,0 +1,290 @@
+package ai.hermes.bridge
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Intent
+import android.os.IBinder
+import android.util.Log
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+/**
+ * Foreground service holding the outbound WebSocket to the relay.
+ * Connects to ws(s)://<host>/phone?token=<DEVICE_TOKEN>, reconnects with
+ * backoff (5s..60s), dispatches {id, action, params} commands and replies
+ * {id, ok, result|error} per PROTOCOL.md v1.
+ */
+class BridgeService : Service() {
+
+    companion object {
+        const val TAG = "BridgeService"
+        const val CHANNEL_ID = "bridge"
+        const val ACTION_CONNECT = "ai.hermes.bridge.CONNECT"
+        const val ACTION_DISCONNECT = "ai.hermes.bridge.DISCONNECT"
+        const val EXTRA_URL = "url"
+        const val EXTRA_TOKEN = "token"
+
+        @Volatile var isRunning = false
+            private set
+
+        fun sendToPhone(obj: JSONObject) {
+            webSocket?.send(obj.toString())
+        }
+
+        /**
+         * Sends a phone→agent chat message over the relay WebSocket as
+         * {type:"phone_message", id, text, ts}. Not a command response — the
+         * relay routes it by type into its phone-message queue. Returns false
+         * when the socket is down so the caller can surface the failure.
+         */
+        fun sendPhoneMessage(text: String): Boolean {
+            val ws = webSocket ?: return false
+            val msg = JSONObject()
+                .put("type", "phone_message")
+                .put("id", java.util.UUID.randomUUID().toString())
+                .put("text", text)
+                .put("ts", System.currentTimeMillis())
+            return ws.send(msg.toString())
+        }
+
+        /**
+         * Phone→relay approval decision for a pending approval_request card:
+         * WS {type:"approval_response", id, allowed}. The relay resolves its
+         * in-memory approval Map so the agent's GET /approval poll unblocks.
+         * Returns false when the socket is down (or id is blank) so the UI can
+         * surface the failure instead of silently losing the decision.
+         */
+        fun sendApprovalResponse(id: String, allowed: Boolean): Boolean {
+            if (id.isBlank()) return false
+            val ws = webSocket ?: return false
+            val msg = JSONObject()
+                .put("type", "approval_response")
+                .put("id", id)
+                .put("allowed", allowed)
+            return ws.send(msg.toString())
+        }
+
+        private var webSocket: WebSocket? = null
+    }
+
+    private lateinit var client: OkHttpClient
+    private var backoffMs = 5000L
+    @Volatile private var shouldRun = false
+    @Volatile private var connectionGeneration = 0L
+    private val dispatcher = CommandDispatcher()
+
+    private inner class WsListener(private val generation: Long) : WebSocketListener() {
+        override fun onOpen(webSocket: WebSocket, response: Response) {
+            if (generation != connectionGeneration || !shouldRun) {
+                // Superseded/abandoned sockets must not linger: the relay would
+                // keep them as "the phone" and reject the live connection (4409).
+                try { webSocket.close(1000, "stale connection") } catch (_: Exception) {}
+                return
+            }
+            backoffMs = 5000L
+            Prefs.setLastRelayError(this@BridgeService, "")
+            updateState("connected")
+            isRunning = true
+        }
+
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            if (generation != connectionGeneration || !shouldRun) return
+            try { webSocket.cancel() } catch (_: Exception) {}
+            Log.w(TAG, "relay connection failed")
+            Prefs.setLastRelayError(this@BridgeService, t.message ?: t.javaClass.simpleName)
+            updateState("waiting for relay")
+            scheduleReconnect()
+        }
+
+        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            if (generation != connectionGeneration || !shouldRun) return
+            updateState("waiting for relay")
+            scheduleReconnect()
+        }
+
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(code, reason) }
+
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            if (generation != connectionGeneration || !shouldRun) return
+            try {
+                val msg = JSONObject(text)
+                // Inbound agent→phone push (not a command): broadcast for display
+                // and optional TTS speak-back, no reply is sent.
+                if (msg.optString("action") == "hermes_message") {
+                    val text0 = msg.optJSONObject("params")?.optString("text") ?: msg.optString("text")
+                    if (text0.isNotEmpty()) onHermesMessage(text0)
+                    return
+                }
+                // v9 Jaunty events: relay pushes {action:"hermes_event", params:{kind,…}}.
+                // Route by params.kind to app-scoped broadcasts; no command reply.
+                if (msg.optString("action") == "hermes_event") {
+                    onHermesEvent(msg.optJSONObject("params") ?: JSONObject())
+                    return
+                }
+                // Direct approval push (params may be nested or top-level fields).
+                if (msg.optString("action") == "approval_request") {
+                    broadcastJauntyEvent(JauntyEvents.ACTION_APPROVAL, msg.optJSONObject("params") ?: msg)
+                    return
+                }
+                // Type-tagged messages from the relay are not command responses.
+                if (msg.optString("type").isNotEmpty() && msg.optString("action").isEmpty()) return
+                val id = msg.optString("id", "")
+                val action = msg.optString("action", "")
+                val params = msg.optJSONObject("params") ?: JSONObject()
+                val reply = dispatcher.dispatch(id, action, params)
+                webSocket.send(reply.toString())
+            } catch (e: Exception) {
+                Log.w(TAG, "bad message: ${e.message}")
+            }
+        }
+
+        private fun onHermesMessage(text: String) {
+            val ctx = this@BridgeService
+            // Persist first: chat history must not depend on broadcast delivery.
+            try { ChatRecorder.reply(ctx, "relay", text) } catch (e: Exception) { Log.w(TAG, "chat persist failed: ${e.message}") }
+            Prefs.setLastHermesMessage(ctx, text)
+            // Always expose the reply text to the UI so captions/orb render even
+            // when audio is muted or the voice engine fails.
+            BridgeRuntime.ttsText = text
+            val intent = Intent(MainActivity.ACTION_HERMES_MESSAGE)
+            intent.setPackage(packageName)
+            intent.putExtra("text", text)
+            sendBroadcast(intent)
+            // Speak for EVERY reply: this drives the caption/orb speaking state.
+            // speakReplies only mutes audio (one-shot flag), it never suppresses
+            // the speech call itself. Voice failures are logged + persisted, never
+            // thrown, so a bad TTS response cannot break the relay message loop.
+            BridgeRuntime.muteNextSpeak = !Prefs.speakReplies(ctx)
+            try {
+                SpeechOutput.speak(text)
+            } catch (e: Exception) {
+                Log.w(TAG, "tts on hermes_message failed: ${e.message}")
+                try {
+                    Prefs.setLastVoiceError(ctx, "reply speak failed: ${e.message ?: "unknown"}")
+                } catch (_: Exception) {}
+            }
+        }
+
+        /** Routes a hermes_event params object to the matching Jaunty broadcast. */
+        private fun onHermesEvent(params: JSONObject) {
+            val action = when (params.optString(JauntyEvents.KEY_KIND)) {
+                JauntyEvents.KIND_TOOL_STEP -> JauntyEvents.ACTION_TOOL_STEP
+                JauntyEvents.KIND_STREAM -> JauntyEvents.ACTION_STREAM
+                JauntyEvents.KIND_APPROVAL_REQUEST -> JauntyEvents.ACTION_APPROVAL
+                else -> {
+                    Log.w(TAG, "hermes_event with unknown kind: ${params.optString(JauntyEvents.KEY_KIND)}")
+                    return
+                }
+            }
+            broadcastJauntyEvent(action, params)
+        }
+
+        /** App-scoped broadcast carrying the params JSON verbatim as extra "data". */
+        private fun broadcastJauntyEvent(action: String, params: JSONObject) {
+            try { ChatRecorder.handle(this@BridgeService, action, params, "relay") } catch (e: Exception) { Log.w(TAG, "event persist failed: ${e.message}") }
+            params.put(JauntyEvents.EXTRA_THREAD, "relay")
+            val intent = Intent(action)
+            intent.setPackage(packageName)
+            intent.putExtra(JauntyEvents.EXTRA_DATA, params.toString())
+            sendBroadcast(intent)
+        }
+    }
+
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private fun scheduleReconnect() {
+        if (!shouldRun) return
+        handler.removeCallbacksAndMessages(null)
+        handler.postDelayed({ connect() }, backoffMs)
+        backoffMs = (backoffMs * 2).coerceAtMost(60_000L)
+    }
+
+    private fun connect() {
+        if (!shouldRun) return
+        val url = Prefs.serverUrl(this)
+        val token = Prefs.deviceToken(this)
+        if (url.isNullOrBlank() || token.isNullOrBlank()) {
+            updateState("not configured (server URL / token missing)")
+            scheduleReconnect()
+            return
+        }
+        connectionGeneration++
+        webSocket?.cancel()
+        updateState("waiting for relay")
+        // Normalize the base: accept full endpoint URLs (…/phone), bare hosts,
+        // https:// pasted instead of wss://, and stray whitespace. The final
+        // request URL is always <scheme>://<host>/phone?token=….
+        val raw = url.trim().removeSuffix("/")
+        val base = Regex("^https?://").replace(raw, "wss://").replace(Regex("/phone$"), "")
+        try {
+            val request = Request.Builder().url("$base/phone?token=$token").build()
+            webSocket = client.newWebSocket(request, WsListener(connectionGeneration))
+        } catch (_: Exception) { updateState("invalid relay URL"); scheduleReconnect() }
+    }
+
+    private fun updateState(state: String) {
+        Prefs.setConnState(this, state)
+        val intent = Intent(MainActivity.ACTION_STATE)
+        intent.setPackage(packageName)
+        sendBroadcast(intent)
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        BridgeContextHolder.init(this)
+        SpeechOutput.init()
+        client = OkHttpClient.Builder()
+            .pingInterval(20, TimeUnit.SECONDS)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .build()
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "Hermes Bridge", NotificationManager.IMPORTANCE_LOW)
+        )
+        val notif: Notification =
+            Notification.Builder(this, CHANNEL_ID)
+                .setContentTitle("Hermes Bridge")
+                .setContentText("Relay link active")
+                .setSmallIcon(android.R.drawable.stat_notify_sync)
+                .setOngoing(true)
+                .build()
+        startForeground(1, notif)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_DISCONNECT -> {
+                shouldRun = false
+                webSocket?.close(1000, "bye")
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            else -> {
+                intent?.getStringExtra(EXTRA_URL)?.let { Prefs.setServerUrl(this, it) }
+                // Device token is generated locally, never supplied by an intent.
+            }
+        }
+        shouldRun = true
+        isRunning = true
+        connect()
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        shouldRun = false
+        isRunning = false
+        updateState("disconnected")
+        handler.removeCallbacksAndMessages(null)
+        webSocket?.cancel()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+}

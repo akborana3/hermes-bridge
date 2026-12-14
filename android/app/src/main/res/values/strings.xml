@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hermes Bridge</string>
+    <string name="server_url_hint">wss://relay-host:port</string>
+    <string name="connect">Connect</string>
+    <string name="save">Save</string>
+    <string name="grant_accessibility">Grant Accessibility</string>
+    <string name="grant_notifications">Grant Notification Access</string>
+    <string name="grant_sms_calls">Grant SMS/Call Permissions</string>
+    <string name="pause_accessibility">Pause Accessibility</string>
+</resources>

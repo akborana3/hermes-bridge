@@ -43,7 +43,6 @@ jobs:
           PREVIEW_PASSWORD: ${{ secrets.PREVIEW_PASSWORD }}
         run: bash ci/sign.sh
       - name: Install and launch on a clean Android 13 emulator
-        if: github.ref == 'refs/heads/upgrade-assistant'
         timeout-minutes: 8
         run: bash ci/smoke.sh
       - name: Publish and verify latest APK, then prune previous previews

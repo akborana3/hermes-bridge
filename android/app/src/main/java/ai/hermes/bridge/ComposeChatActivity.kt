@@ -80,7 +80,7 @@ class ComposeChatActivity : ComponentActivity() {
                     onBack = { finish() },
                     onOpenProfile = { startActivity(Intent(this, ComposeBotProfileActivity::class.java).putExtra("thread", threadId)) },
                     onRename = { showRename = true },
-                    onClear = { ChatStore.clear(this, threadId); reload() },
+                    onClear = { if (PhoneAgent.running) ActionGate.stop(); ChatStore.clear(this, threadId); reload() },
                     onToggleVoice = {
                         Prefs.setSpeakReplies(this, !Prefs.speakReplies(this)); updateHeader()
                     },
@@ -208,7 +208,7 @@ class ComposeChatActivity : ComponentActivity() {
         val t = ChatStore.thread(this, threadId) ?: return
         val connected = Prefs.connState(this) == "connected"
         val last = ChatStore.messages(this, threadId, 3).lastOrNull()
-        if (awaiting && last != null && last.role == ChatStore.ROLE_USER && System.currentTimeMillis() - awaitingSince > 120_000L) {
+        if (awaiting && !PhoneAgent.running && last != null && last.role == ChatStore.ROLE_USER && System.currentTimeMillis() - awaitingSince > 120_000L) {
             awaiting = false
             ChatRecorder.note(this, threadId, "Task timed out. Check relay connection, then retry.")
         } else if (last != null && (last.role == ChatStore.ROLE_BOT || last.role == ChatStore.ROLE_SYSTEM)) {
@@ -223,7 +223,7 @@ class ComposeChatActivity : ComponentActivity() {
                 working -> {
                     val latest = ChatStore.messages(this, threadId, 20).lastOrNull { it.role == ChatStore.ROLE_TOOL }
                     when {
-                        !connected && AiProviders.getMode(this) != AiProviders.MODE_DIRECT -> "Relay offline · retry needed"
+                        threadId == "relay" && !connected && AiProviders.getMode(this) != AiProviders.MODE_DIRECT -> "Relay offline · retry needed"
                         latest?.status == JauntyEvents.STATUS_RUNNING -> "Running · ${latest.text.ifBlank { latest.extra }}"
                         awaiting && System.currentTimeMillis() - awaitingSince < 5000 -> "Thinking…"
                         else -> "Working…"

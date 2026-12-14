@@ -1,55 +1,48 @@
-# Hermes Bridge
+# Hermes Bridge 7.0 · Android preview
 
-Personal bridge between an Android phone and an AI agent (Hermes). The phone runs a Kotlin/Compose app that connects outbound over WebSocket to a small Node relay on a server; the agent drives the phone through the relay's HTTP API — chat, screenshots, taps, notifications, calls, SMS, files, schedule triggers.
+[Get the latest signed APK](https://github.com/akborana3/hermes-bridge/releases/latest) · [Builds](https://github.com/akborana3/hermes-bridge/actions/workflows/android.yml)
 
-```
- Agent (server)  ──HTTP──▶  Relay (Node, :3000)  ◀──WS──  Android app (phone)
-                                   │
-                                   └── scheduler.js  → timed agent commands
-```
+Hermes connects an Android phone to an OpenAI-compatible chat model. The preview installs as **Hermes Preview** (`ai.hermes.bridge.preview`, Android 8+). It has its own settings, permissions and chat history. Keep your original app installed if you need its data.
 
-## Components
+## First chat
 
-| Path | What it is |
-|---|---|
-| `android/` | Android app, package `ai.hermes.bridge` (Kotlin + Compose, minSdk 26) |
-| `relay/` | Node 22 relay: `server.js` (WS + HTTP API), `scheduler.js` + `schedule-store.js` (timed commands), `intent-engine.js` (local triggers) |
-| `reference/` | UI reference material (Jaunty design, face-flow, orbs) |
-| `PROTOCOL.md` / `PROTOCOL-ADDENDUM.md` | Wire protocol: endpoints, actions, payloads |
-| `ANDROID_SPEC.md` | App spec and build constraints |
-| `V*_PLAN.md` | Design/iteration plans (historical) |
-| `CHANGELOG.md` | Release notes |
+1. Open Settings, choose **Direct**, add a provider and enter its HTTPS base URL and key. For example, an endpoint ending in `/v1` must serve `/chat/completions` beneath it. Select or type a model ID. Use a model with tool calling for phone tasks. For text-only endpoints, turn on **Chat only** in Studio to omit the tool schema and block actions.
+2. Open a chat and try “Set a timer for five minutes.” Open **Studio** for provider selection, per-chat notes, saved workflows and allowed apps. Tap a workflow to review the instructions, then send to run. A bot's profile model overrides the global model. Clear the field and save to follow the global model.
+3. Tap **Talk** in a direct chat for consecutive speech recognition and spoken replies. Android handles one turn at a time. Leaving the chat ends the session. The ordinary microphone button transcribes a draft.
+4. Attach an image or a PDF of up to six pages. A vision-capable model receives JPEG frames. Protected or non-seekable PDFs may need to be saved locally first. The local history retains the prompt and response. Reattach the file for another visual inspection.
 
-## App features
+Direct uses the phone's provider configuration. The default Hermes chat can also use Relay mode, where the server agent receives text and must be running. Custom bots use Direct. Switching to a fallback provider is optional. If enabled, a network error, 429 or 5xx can send the request including attachments, notes and recent tool output to that provider. Both providers can charge for a request.
 
-- Chat UI with streaming text, markdown/code blocks, tool-step pills, approval cards (Allow once / Deny)
-- Threads + messages in SQLite, per-thread agent history, relay and direct-LLM threads
-- Bot profiles (shape, colour, model, voice), TTS/voice input
-- AI provider settings: API key presets, Codex OAuth, Nous OAuth
-- Device-side tools: accessibility actions, notifications, SMS/calls, screen capture, file pick
+## Control and privacy
 
-## Build the APK
+* Grant only the Android permissions you need. Studio app access starts empty. Allow a specific package before launching it, reading its visible screen or including its notifications. Supported text drafts open a share target for the user to finish. For media sharing use **Photo** in Studio, choose the image and finish in the target app. Notification replies require a reply action from the source app.
+* Direct and relay commands use local review for calls, SMS, file operations, sensitive data requests, screen actions and schedule changes. Open the corresponding chat for approvals. An external approval card cannot authorize a local command. Review the app, recipient and contents. Pause holds direct processing between steps. Stop cancels pending approvals and model work. Actions already submitted to Android or a calling service cannot be undone by Stop.
+* Android Keystore protects provider credentials and settings. Chats and action details live in the app's private SQLite database. Screen and tool results may contain private information. Only enable trusted providers and apps. Speech processing may use network services. Network read-aloud can use the configured relay and its voice provider.
+* Saved memory is explicit. Edit or forget it in Studio. Clearing messages keeps your notes. Deleting a bot removes its notes and workflows.
 
-```bash
-cd android
-ANDROID_HOME=/opt/android-sdk /path/to/gradle-8.7/bin/gradle assembleRelease --no-daemon
-```
+## Optional relay
 
-Signing uses a local keystore (`keystore.jks`, not committed) with `apksigner`.
+Use Node 22 or later. Run `npm ci` in `relay/`. For a single phone supply unique `AGENT_TOKEN`, `DEVICE_TOKEN` and optional `PORT` in the untracked `tokens.env`, then run `npm start`. Copy the device token from Android Settings. Terminate TLS at a reverse proxy, keep the listener private, and forward the Authorization header and WebSocket upgrades. Set the phone's relay URL to the WSS origin and connect. Never put tokens in source control or URLs. The agent uses its own bearer token. The phone uses its device token for the socket, schedules, speech and optional calling.
 
-## Run the relay
+For several users run `npm run users`. Set `USERS_FILE` to a private JSON file outside source control, or use `relay/users.private.json`. Use an array of objects, each containing a unique lowercase `id`, integer `port`, phone `device` token and unique `agent` token of at least 32 random characters. Each account runs in a separate process with its own loopback port, WebSocket, pending commands, approvals, history, TTS cache and schedules under `private-state/<id>`. Route a separate TLS hostname to each port. Reconnecting the same profile replaces its previous connection. Run a separate agent for each account. Scheduled prompts are queued on the user's relay. An agent service is required for unattended processing.
 
-```bash
-cd relay
-npm install
-node server.js
-```
+## Optional AI voice calls
 
-The relay reads its agent/device tokens from a local config file that is never committed (see `.gitignore`); supply your own before starting.
+Disabled by default. The voice bridge uses Twilio outbound calling, speech gathering and an HTTPS chat provider. Configure these environment variables on a private single-user relay, or as fields under each user's `voice` object.
 
-Then point the app at `ws(s)://<host>:<port>/phone?token=<device-token>` and call the HTTP API with `Authorization: Bearer <agent-token>`.
+| Setting | Value |
+| --- | --- |
+| TWILIO_SID, TWILIO_TOKEN, TWILIO_FROM | Account SID, auth token and outbound number |
+| VOICE_ALLOW | Comma-separated permitted E.164 numbers with prior permission to call |
+| VOICE_ORIGIN | Public HTTPS origin of that relay without a trailing slash |
+| VOICE_API, VOICE_KEY, VOICE_MODEL | HTTPS chat base URL, provider key and model |
 
-## Security
+Forward signed POST callbacks under `/voice/turn/` without changing their paths. Keep the authenticated `/voice/start` route private. In Studio prepare a call, enter the permitted number and goal, and review the paid call request in Direct mode. The English voice agent identifies itself and requires a spoken yes before conversational AI processing. The recipient can say stop. Calls are limited to three minutes and the gateway supports one active call per account. Carrier, speech and inference charges can apply. No ordinary SIM call audio is intercepted.
 
-- `relay/tokens.env`, signing keystore, runtime logs/state and build outputs are gitignored.
-- The relay is meant to sit behind a private network / tunnel; do not expose it publicly without TLS and rotated tokens.
+## Builds and retention
+
+Run `gradle -p android -Ppreview testReleaseUnitTest assembleRelease` with Gradle 8.7, JDK 17 and Android SDK 34. For relay tests run `node --test test-agent*.js test-scheduler-store.js test-users.js test-voice.js` inside `relay/` after dependency installation. Calls use mock transports in tests.
+
+Main builds publish a tagged preview with a SHA-256 file after tests, package checks and signature verification. The job downloads the release and compares the hash before deleting earlier managed preview releases and tags. It uploads no separate Actions artifacts and disables Gradle caching.
+
+**Signing continuity**. A runner generates a fresh preview signing key when no preview secrets exist. A later preview signed differently requires uninstalling the previous preview, which erases its local data. To keep the same certificate across future builds, configure repository secrets `PREVIEW_KEYSTORE_BASE64`, `PREVIEW_ALIAS` and `PREVIEW_PASSWORD` with a dedicated preview keystore using the same key and store password. Keep your production signing key separate.

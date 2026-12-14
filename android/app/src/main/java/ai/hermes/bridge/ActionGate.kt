@@ -73,6 +73,7 @@ object ActionGate {
                   remote: Boolean, seconds: Long = 120, source: String = "Relay"): Boolean {
         val stamp = epoch.get()
         checkTarget(ctx, action, p)
+        if (Vault.prefs(ctx,"controls").getBoolean("chatOnly:$thread",false) && action != "ping") return false
         if (action in setOf("ping","speak_stop","mic_stop","screen_record_stop")) return true
         if (!remote && action in setOf("health","device_info","timer","alarm","open_app","volume","media","torch")) return true
         if (!remote && action in setOf("observe","find_nodes","current_app","wait")) return true

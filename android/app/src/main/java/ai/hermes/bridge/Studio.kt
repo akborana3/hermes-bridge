@@ -50,6 +50,19 @@ fun Studio(thread: String, close: () -> Unit, settings: () -> Unit, draft: (Stri
     val ctx = LocalContext.current
     val prefs = remember { Vault.prefs(ctx,"controls") }
     val providers = remember { AiProviders.load(ctx) }
+    var chatOnly by remember { mutableStateOf(prefs.getBoolean("chatOnly:$thread", false)) }
+    var photoTarget by remember { mutableStateOf("") }
+    val photo = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null && ActionGate.appEnabled(ctx, photoTarget)) {
+            val share = android.content.Intent(android.content.Intent.ACTION_SEND)
+                .setPackage(photoTarget).setType("image/*")
+                .putExtra(android.content.Intent.EXTRA_STREAM,uri)
+                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            try { ctx.startActivity(share) } catch (_: Exception) { J.toast(ctx,"Sharing unavailable in that app") }
+        }
+    }
     var chosen by remember { mutableStateOf(AiProviders.getActiveId(ctx)) }
     var fallback by remember { mutableStateOf(prefs.getString("fallback","").orEmpty()) }
     var backup by remember { mutableStateOf(prefs.getString("fallbackModel","").orEmpty()) }
@@ -72,6 +85,10 @@ fun Studio(thread: String, close: () -> Unit, settings: () -> Unit, draft: (Stri
                             Text(p.name,Modifier.weight(1f),color=H.ink)
                             TextButton(onClick={ AiProviders.delete(ctx,p.id); close() }) { Text("Remove",color=H.error) }
                         }
+                    }
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text("Chat only · disable phone tools", Modifier.weight(1f), color=H.ink)
+                        Switch(chatOnly, { chatOnly = it; prefs.edit().putBoolean("chatOnly:$thread",it).apply() })
                     }
                     Button(onClick=settings) { Text("Providers & permissions") }
                 }
@@ -99,19 +116,30 @@ fun Studio(thread: String, close: () -> Unit, settings: () -> Unit, draft: (Stri
                     OutlinedTextField(pkg,{pkg=it.trim()},label={ Text("Another package name") },singleLine=true)
                     TextButton(onClick={ if(pkg.contains('.') && pkg!=ctx.packageName) { apps=apps+pkg; prefs.edit().putStringSet("apps",apps).apply(); pkg="" } }) { Text("Allow package",color=H.lime) }
                 }
-                Section("Workflows","Save a sequence of instructions. Tap one to review it in chat, then send to run.") {
+                Section("Workflows","Tap a saved workflow to review it in chat and send to run. Scheduling requires a relay.") {
                     OutlinedTextField(task,{task=it.take(2000)},label={Text("Steps in your own words")},minLines=2)
                     Button(enabled=task.isNotBlank(),onClick={ workflows=workflows+task.trim(); prefs.edit().putStringSet("flows:$thread",workflows).apply(); task="" }) { Text("Save workflow") }
                     workflows.sorted().forEach { flow ->
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Text(flow,Modifier.weight(1f).clickable{draft(flow)}.padding(8.dp),color=H.lime)
-                            TextButton(onClick={workflows=workflows-flow; prefs.edit().putStringSet("flows:$thread",workflows).apply()}) { Text("Delete",color=H.error) }
+                            Column {
+                                TextButton(onClick={draft("Create a relay schedule using schedule_create for this workflow. Ask me for time, timezone and repeat settings before saving. Workflow: $flow")}) { Text("Schedule",color=H.warm) }
+                                TextButton(onClick={workflows=workflows-flow; prefs.edit().putStringSet("flows:$thread",workflows).apply()}) { Text("Delete",color=H.error) }
+                            }
                         }
                     }
                 }
                 Section("Social drafts","Open the target app to finish sharing. Text support depends on the installed app.") {
                     Integrations.social.keys.forEach { app ->
-                        TextButton(onClick={ draft("Prepare a $app draft using social_draft for this message: ") }) { Text(app.replaceFirstChar { it.uppercase() },color=H.lime) }
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Text(app.replaceFirstChar { it.uppercase() },Modifier.weight(1f),color=H.ink)
+                            TextButton(onClick={ draft("Prepare a $app draft using social_draft for this message: ") }) { Text("Draft",color=H.lime) }
+                            TextButton(onClick={
+                                photoTarget = Integrations.packageFor(app)
+                                if (ActionGate.appEnabled(ctx,photoTarget)) photo.launch("image/*")
+                                else J.toast(ctx,"Allow the app under App access first")
+                            }) { Text("Photo",color=H.warm) }
+                        }
                     }
                 }
                 Section("AI calls","Requires a configured voice relay and an allowed number. Calling charges apply. The assistant introduces itself and asks for consent.") {

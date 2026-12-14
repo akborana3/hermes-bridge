@@ -9,7 +9,10 @@ notes="Separate Android preview (ai.hermes.bridge.preview). Your original instal
 gh release create "$tag" --target "$GITHUB_SHA" --title "Hermes Bridge 7.0 · Preview $GITHUB_RUN_NUMBER" \
   --notes "$notes" --latest "$apk" "$apk.sha256"
 dir="$(mktemp -d)"
-gh release download "$tag" -D "$dir" -p "$apk" -p "$apk.sha256"
+for i in 1 2 3; do
+  if gh release download "$tag" --clobber -D "$dir" -p "$apk" -p "$apk.sha256"; then break; fi
+  sleep 5
+done
 cmp "$apk.sha256" "$dir/$apk.sha256"
 (cd "$dir" && sha256sum -c "$apk.sha256")
 [[ "$(gh api "$repo/releases/latest" --jq .tag_name)" == "$tag" ]]

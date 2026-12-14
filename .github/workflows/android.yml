@@ -1,0 +1,28 @@
+name: Android
+on:
+  push:
+    branches: [main, upgrade-assistant]
+    paths: ['android/**', 'relay/**', '.github/workflows/android.yml', 'ci/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+          cache-disabled: true
+      - run: gradle -p android --no-daemon testReleaseUnitTest assembleRelease

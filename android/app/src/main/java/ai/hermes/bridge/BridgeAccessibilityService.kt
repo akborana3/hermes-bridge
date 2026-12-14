@@ -27,13 +27,14 @@ class BridgeAccessibilityService : AccessibilityService() {
         @Volatile private var instance: BridgeAccessibilityService? = null
 
         fun isConnected(): Boolean = instance != null
+        fun foreground(): String? = instance?.rootInActiveWindow?.packageName?.toString()
         fun tools(action: String, p: JSONObject): JSONObject {
             val svc = instance ?: error("accessibility service not connected")
             check(!Prefs.accessibilityPaused(svc)) { "accessibility paused by user" }
             return svc.extraAction(action, p)
         }
         private val eventBuffer = ArrayDeque<JSONObject>()
-        @Volatile var captureEvents = true
+        @Volatile var captureEvents = false
         @Synchronized fun events(): JSONArray = JSONArray(eventBuffer.toList())
         @Synchronized private fun addEvent(event: JSONObject) {
             if (eventBuffer.size >= 200) eventBuffer.removeFirst()

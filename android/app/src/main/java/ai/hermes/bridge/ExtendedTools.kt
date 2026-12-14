@@ -217,6 +217,11 @@ object PhoneFiles {
             }
         }
         val file = File(path).canonicalFile
+        val shared = android.os.Environment.getExternalStorageDirectory().canonicalFile
+        require(file.toPath().startsWith(shared.toPath()) ||
+            ctx.getExternalFilesDirs(null).filterNotNull().any { file.toPath().startsWith(it.canonicalFile.toPath()) }) {
+            "Choose a shared storage path or a document URI"
+        }
         return when(action) {
             "file_get" -> { require(file.length()<=MAX); JSONObject().put("path",path).put("base64",encode(file.readBytes())).put("size",file.length()) }
             "file_put" -> {

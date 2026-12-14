@@ -187,6 +187,7 @@ class ComposeSettingsActivity : ComponentActivity() {
             label.contains("Access", true) -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             label.contains("Notif", true) -> startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             label.contains("Overlay", true) -> startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            label.contains("Contacts",true) -> requestPermissions(arrayOf(android.Manifest.permission.READ_CONTACTS), 303)
             label.contains("SMS", true) || label.contains("Call", true) ->
                 requestPermissions(arrayOf(android.Manifest.permission.SEND_SMS, android.Manifest.permission.READ_SMS,
                     android.Manifest.permission.CALL_PHONE, android.Manifest.permission.READ_CALL_LOG), 301)
@@ -222,11 +223,12 @@ class ComposeSettingsActivity : ComponentActivity() {
             permissions = listOf(
                 "Accessibility" to BridgeAccessibilityService.isConnected(),
                 "Notifications" to (android.provider.Settings.Secure.getString(contentResolver, "enabled_notification_listeners")?.contains(packageName) == true),
+                "Contacts" to (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED),
                 "SMS / Call" to (checkSelfPermission(android.Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED),
                 "Overlay" to Settings.canDrawOverlays(this),
                 "Microphone" to (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED),
             ),
-            version = "6.1",
+            version = "7.0",
             connectionDetail = buildString {
                 append("Relay: ").append(Prefs.connState(this@ComposeSettingsActivity))
                 if (BridgeService.isRunning) append(" · service running") else append(" · service stopped")
@@ -249,13 +251,21 @@ class ComposeBotProfileActivity : ComponentActivity() {
         state = load()
         setContent {
             HermesTheme {
+                var editing by remember { mutableStateOf(false) }
+                if (editing) {
+                    var model by remember { mutableStateOf(state.model.orEmpty()) }
+                    AlertDialog(onDismissRequest = { editing = false },
+                        title = { Text("Bot model") },
+                        text = { OutlinedTextField(model, { model = it }, singleLine = true, label = { Text("Blank uses provider default") }) },
+                        confirmButton = { TextButton(onClick = { state = state.copy(model = model.trim()); editing = false }) { Text("Apply") } })
+                }
                 BotProfileScreen(
                     state = state,
                     onNameChange = { state = state.copy(name = it) },
                     onShapeChange = { state = state.copy(shape = it) },
                     onColorChange = { state = state.copy(color = it) },
                     onTapFace = {},
-                    onPickModel = { startActivity(Intent(this, ComposeBotProfileActivity::class.java).putExtra("thread", threadId)) },
+                    onPickModel = { editing = true },
                     onToggleVoice = { Prefs.setSpeakReplies(this, it); state = state.copy(speakReplies = it) },
                     onSave = {
                         val t = ChatStore.thread(this, threadId) ?: ChatStore.ensureRelay(this)
@@ -273,7 +283,7 @@ class ComposeBotProfileActivity : ComponentActivity() {
 
     private fun load(): BotProfileUiState {
         val t = ChatStore.thread(this, threadId) ?: ChatStore.ensureRelay(this)
-        val model = t.model.ifBlank { AiProviders.getActiveModel(this) }
+        val model = t.model
         return BotProfileUiState(t.title, t.shape, Color(CharacterFace.parseColor(t.color)),
             model.ifBlank { null }, AiProviders.getActive(this)?.name, Prefs.speakReplies(this))
     }
@@ -322,7 +332,7 @@ private fun ProviderDialogs(
                         OutlinedTextField(client, { client = it }, label = { Text("Portal client ID") }, singleLine = true)
                     } else if (preset.authType == AiProviders.AUTH_API_KEY) {
                         OutlinedTextField(key, { key = it }, label = { Text("API key") },
-                            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                            visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                     }
                 }
             },

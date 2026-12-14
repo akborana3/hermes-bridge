@@ -136,12 +136,12 @@ class SettingsActivity : android.app.Activity() {
             textSize = 12f; typeface = J.mono(); setTextColor(if (m.isBlank()) J.needs else J.mute); setPadding(0, dp(8), 0, 0)
         })
         ai.addView(rowItem("Hermes agent relay token", "Saved only on this device. Required for agent-managed schedules.") {
-            val input = J.input(this, "Relay AGENT_TOKEN", getSharedPreferences("bridge_agent", MODE_PRIVATE).getString("agent_token", "") ?: "")
+            val input = J.input(this, "Relay AGENT_TOKEN", Vault.prefs(this, "bridge_agent").getString("agent_token", "") ?: "")
             input.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             android.app.AlertDialog.Builder(this).setTitle("Agent relay token").setView(input)
                 .setPositiveButton("Save") { _, _ ->
                     val value = input.text.toString().trim()
-                    if (value.isNotBlank()) getSharedPreferences("bridge_agent", MODE_PRIVATE).edit().putString("agent_token", value).apply()
+                    if (value.isNotBlank()) Vault.prefs(this, "bridge_agent").edit().putString("agent_token", value).apply()
                     Toast.makeText(this, if (value.isNotBlank()) "Agent token saved on device" else "Token unchanged", Toast.LENGTH_SHORT).show()
                 }.setNegativeButton("Cancel", null).show()
         })

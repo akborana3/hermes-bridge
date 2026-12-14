@@ -172,13 +172,15 @@ object ChatStore {
     fun messages(ctx: Context, thread: String, limit: Int = 200): List<Message> {
         val out = ArrayList<Message>()
         db(ctx).rawQuery(
-            "SELECT id,thread,role,kind,text,detail,status,ts,extra FROM messages WHERE thread=? ORDER BY ts ASC LIMIT ?",
+            "SELECT id,thread,role,kind,text,detail,status,ts,extra FROM messages WHERE thread=? ORDER BY ts DESC, rowid DESC LIMIT ?",
             arrayOf(thread, limit.toString())
         ).use { c -> while (c.moveToNext()) out.add(readMsg(c)) }
+        out.reverse()
         return out
     }
 
     fun clear(ctx: Context, thread: String) {
+        PhoneAgent.clearHistory(thread)
         db(ctx).delete("messages", "thread=?", arrayOf(thread))
         db(ctx).execSQL("UPDATE threads SET last_text='', updated=? WHERE id=?", arrayOf(System.currentTimeMillis(), thread))
     }

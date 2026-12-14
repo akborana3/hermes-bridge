@@ -67,7 +67,7 @@ object JauntyEvents {
 /** Restarts the bridge service after boot so the relay link comes back on its own. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED && AiProviders.getMode(context) == AiProviders.MODE_RELAY && !Prefs.serverUrl(context).isNullOrBlank()) {
             BridgeContextHolder.init(context)
             context.startForegroundService(
                 Intent(context, BridgeService::class.java).setAction(BridgeService.ACTION_CONNECT)

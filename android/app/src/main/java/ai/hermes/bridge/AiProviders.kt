@@ -55,12 +55,14 @@ object AiProviders {
         Preset("mistral","Mistral","https://api.mistral.ai/v1"),
         Preset("codex_oauth","OpenAI Codex (OAuth)",OAuthEngine.CODEX_INFERENCE_BASE,AUTH_OAUTH_CODEX),
         Preset("nous_oauth","Nous (OAuth)",OAuthEngine.NOUS_INFERENCE_BASE,AUTH_OAUTH_NOUS),
+        Preset("deepseek","DeepSeek","https://api.deepseek.com/v1"),
+        Preset("nvidia","NVIDIA NIM","https://integrate.api.nvidia.com/v1"),
         Preset("custom","Custom","")
     )
 
     fun isOAuth(authType:String):Boolean = authType==AUTH_OAUTH_CODEX || authType==AUTH_OAUTH_NOUS
 
-    fun prefs(ctx:Context):SharedPreferences = ctx.getSharedPreferences(PREFS_NAME,Context.MODE_PRIVATE)
+    fun prefs(ctx:Context):SharedPreferences = Vault.prefs(ctx, PREFS_NAME)
 
     fun newId():String = UUID.randomUUID().toString()
 
@@ -124,7 +126,7 @@ object AiProviders {
     fun getActive(ctx:Context):Provider? = get(ctx,getActiveId(ctx))
 
     fun getMode(ctx:Context):String {
-        val m=prefs(ctx).getString(KEY_MODE,MODE_RELAY)
+        val m=prefs(ctx).getString(KEY_MODE,MODE_DIRECT)
         return if(m==MODE_DIRECT) MODE_DIRECT else MODE_RELAY
     }
     fun setMode(ctx:Context,mode:String) {

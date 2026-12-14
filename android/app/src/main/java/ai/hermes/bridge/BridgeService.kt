@@ -138,7 +138,17 @@ class BridgeService : Service() {
                 val id = msg.optString("id", "")
                 val action = msg.optString("action", "")
                 val params = msg.optJSONObject("params") ?: JSONObject()
-                val reply = dispatcher.dispatch(id, action, params)
+                val ctx = this@BridgeService
+                val wait = msg.optLong("timeout_ms", 30000).coerceIn(1000L,120000L)
+                val until = android.os.SystemClock.elapsedRealtime() + wait - 400
+                val reply = try {
+                    check(AiProviders.getMode(ctx) == AiProviders.MODE_RELAY) { "Relay disabled" }
+                    check(ActionGate.authorize(ctx,"relay",action,params,true,wait / 1000)) { "Not approved" }
+                    check(generation == connectionGeneration && shouldRun && webSocket === Companion.webSocket &&
+                        android.os.SystemClock.elapsedRealtime() < until && AiProviders.getMode(ctx) == AiProviders.MODE_RELAY) { "Expired" }
+                    dispatcher.dispatch(id,action,params)
+                } catch (e: Exception) { JSONObject().put("ok",false).put("error",e.message ?: "Denied") }
+                reply.put("id",msg.opt("id"))
                 webSocket.send(reply.toString())
             } catch (e: Exception) {
                 Log.w(TAG, "bad message: ${e.message}")
@@ -155,7 +165,7 @@ class BridgeService : Service() {
             BridgeRuntime.ttsText = text
             val intent = Intent(MainActivity.ACTION_HERMES_MESSAGE)
             intent.setPackage(packageName)
-            intent.putExtra("text", text)
+            intent.putExtra("text", text).putExtra("stored", true)
             sendBroadcast(intent)
             // Speak for EVERY reply: this drives the caption/orb speaking state.
             // speakReplies only mutes audio (one-shot flag), it never suppresses
@@ -188,7 +198,7 @@ class BridgeService : Service() {
 
         /** App-scoped broadcast carrying the params JSON verbatim as extra "data". */
         private fun broadcastJauntyEvent(action: String, params: JSONObject) {
-            try { ChatRecorder.handle(this@BridgeService, action, params, "relay") } catch (e: Exception) { Log.w(TAG, "event persist failed: ${e.message}") }
+
             params.put(JauntyEvents.EXTRA_THREAD, "relay")
             val intent = Intent(action)
             intent.setPackage(packageName)
@@ -224,7 +234,8 @@ class BridgeService : Service() {
         val raw = url.trim().removeSuffix("/")
         val base = Regex("^https?://").replace(raw, "wss://").replace(Regex("/phone$"), "")
         try {
-            val request = Request.Builder().url("$base/phone?token=$token").build()
+            require(base.startsWith("wss://"))
+            val request = Request.Builder().url("$base/phone").header("Authorization","Bearer $token").build()
             webSocket = client.newWebSocket(request, WsListener(connectionGeneration))
         } catch (_: Exception) { updateState("invalid relay URL"); scheduleReconnect() }
     }

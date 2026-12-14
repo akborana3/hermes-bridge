@@ -25,4 +25,4 @@ jobs:
         with:
           gradle-version: '8.7'
           cache-disabled: true
-      - run: gradle -p android --no-daemon testReleaseUnitTest assembleRelease
+      - run: gradle -p android --no-daemon -Ppreview --max-workers=2 testReleaseUnitTest assembleRelease

@@ -24,12 +24,15 @@ class CommandDispatcher {
         val reply = JSONObject()
         reply.put("id", id)
         try {
+            ActionGate.checkTarget(BridgeContextHolder.context!!, action, params)
             val result: JSONObject = when (action) {
+                "social_draft" -> Integrations.share(BridgeContextHolder.context!!, params)
+                "ai_call" -> Integrations.call(BridgeContextHolder.context!!, params)
                 "ping" -> ping()
                 "observe" -> BridgeAccessibilityService.observe()
                 "act" -> BridgeAccessibilityService.act(params)
                 "notifications" -> NotificationCatcher.list()
-                "notif_action" -> NotificationCatcher.action(params)
+                "notifications_action", "notif_action" -> NotificationCatcher.action(params)
                 "sms_send" -> SmsModule.send(params)
                 "sms_list" -> SmsModule.list(params)
                 "call_log" -> CallModule.callLog(params)
@@ -57,6 +60,7 @@ class CommandDispatcher {
         val url = params.optString("url", "").trim()
         require(url.isNotEmpty()) { "url is required" }
         val withScheme = if (!url.contains("://")) "https://$url" else url
+        require(Uri.parse(withScheme).scheme == "https") { "Only HTTPS links are allowed" }
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(withScheme))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         ctx.startActivity(intent)
@@ -123,7 +127,7 @@ object BridgeContextHolder {
     }
 
     fun scheduleAgentToken(ctx: Context): String? {
-        val token = ctx.getSharedPreferences("bridge_agent", Context.MODE_PRIVATE).getString("agent_token", null)
+        val token = Vault.prefs(ctx, "bridge_agent").getString("agent_token", null)
         return token?.takeIf { it.isNotBlank() }
     }
 }

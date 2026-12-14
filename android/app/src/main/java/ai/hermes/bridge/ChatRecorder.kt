@@ -55,7 +55,7 @@ object ChatRecorder {
                         JauntyEvents.ACTION_STREAM -> onStream(app, o, o.optString(JauntyEvents.EXTRA_THREAD).ifBlank { thread() })
                         JauntyEvents.ACTION_TOOL_STEP -> onTool(app, o, o.optString(JauntyEvents.EXTRA_THREAD).ifBlank { thread() })
                         JauntyEvents.ACTION_APPROVAL -> onApproval(app, o, o.optString(JauntyEvents.EXTRA_THREAD).ifBlank { thread() })
-                        MainActivity.ACTION_HERMES_MESSAGE -> onFinal(app, i.getStringExtra("text") ?: "")
+                        MainActivity.ACTION_HERMES_MESSAGE -> if (!i.getBooleanExtra("stored",false)) onFinal(app, i.getStringExtra("text") ?: "")
                     }
                 } catch (_: Exception) { }
             }
@@ -67,11 +67,12 @@ object ChatRecorder {
             addAction(MainActivity.ACTION_HERMES_MESSAGE)
         }
         if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(rec, f, Context.RECEIVER_NOT_EXPORTED)
-        else app.registerReceiver(rec, f)
+        else androidx.core.content.ContextCompat.registerReceiver(app,rec,f,androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     /** Record the user's outgoing message in [threadId]. */
     fun user(ctx: Context, threadId: String, text: String): ChatStore.Message {
+        lastFinished.remove(threadId)
         val t = ChatStore.thread(ctx, threadId)
         if (t != null && (t.lastText == "New conversation" || t.lastText.isBlank())) {
             val raw = text.replace('\n', ' ').trim()
@@ -176,7 +177,7 @@ object ChatRecorder {
     private fun onApproval(ctx: Context, o: JSONObject, thread: String = thread()) {
         val id = o.optString(JauntyEvents.KEY_ID); if (id.isBlank()) return
         ChatStore.add(ctx, ChatStore.Message(
-            "a-" + id, thread, ChatStore.ROLE_APPROVAL, ChatStore.MSG_APPROVAL,
+            "a-peer-" + id, thread, ChatStore.ROLE_APPROVAL, ChatStore.MSG_APPROVAL,
             o.optString(JauntyEvents.KEY_TITLE, "Allow this action?"),
             o.optString(JauntyEvents.KEY_DETAIL), "pending", System.currentTimeMillis(),
             o.optString(JauntyEvents.KEY_COMMAND)

@@ -108,7 +108,7 @@ class MainActivity:Activity(), RecognitionListener {
     private lateinit var modePill:TextView
 
     // ---------------- v10 dual mode (reads/writes "ai_config" per SHARED CONTRACT) ----------------
-    private fun aiConfig()=getSharedPreferences("ai_config",Context.MODE_PRIVATE)
+    private fun aiConfig()=AiProviders.prefs(this)
     private fun isDirectMode()=aiConfig().getString("mode","relay")=="direct"
     private fun setMode(direct:Boolean) {
         aiConfig().edit().putString("mode",if(direct) "direct" else "relay").apply()

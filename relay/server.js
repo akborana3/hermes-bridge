@@ -585,7 +585,7 @@ const server = http.createServer(async (req, res) => {
     if (pending.get(id)?.res === res) { clearTimeout(timer); pending.delete(id); }
   });
   cmdCount++;
-  socket.send(JSON.stringify({ id, action, params: body.params ?? {} }), (err) => {
+  socket.send(JSON.stringify({ id, action, params: body.params ?? {}, timeout_ms: timeoutMs }), (err) => {
     if (err && pending.get(id)?.res === res) finish(id, 502, { id, ok: false, error: 'Phone send failed' });
   });
 });
@@ -598,7 +598,7 @@ server.on('upgrade', (req, socket, head) => {
   }
   // Complete the WS handshake so clients receive the protocol's explicit 4401 code.
   wss.handleUpgrade(req, socket, head, (ws) => {
-    if (!equal(url.searchParams.get('token'), DEVICE_TOKEN)) { ws.close(4401, 'Unauthorized'); return; }
+    if (!equal(req.headers.authorization, `Bearer ${DEVICE_TOKEN}`) && !equal(url.searchParams.get('token'), DEVICE_TOKEN)) { ws.close(4401, 'Unauthorized'); return; }
     // Replace a stale/duplicate phone socket instead of refusing: a client that
     // lost track of an earlier socket must be able to take over on reconnect.
     if (phone && phone.readyState === WebSocket.OPEN) {

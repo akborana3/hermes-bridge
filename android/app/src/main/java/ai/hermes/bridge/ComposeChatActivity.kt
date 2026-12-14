@@ -38,6 +38,7 @@ class ComposeChatActivity : ComponentActivity() {
         threadId = intent.getStringExtra("thread") ?: "relay"
         window.statusBarColor = J.bg
         window.navigationBarColor = J.bg
+        if (intent.getBooleanExtra("attach",false) && b == null) pickFile()
         reload()
         setContent {
             HermesTheme {
@@ -53,36 +54,26 @@ class ComposeChatActivity : ComponentActivity() {
                         dismissButton = { androidx.compose.material3.TextButton(onClick = { showRename = false }) { androidx.compose.material3.Text("Cancel") } },
                     )
                 }
+                var studio by remember { mutableStateOf(false) }
+                if (studio) Studio(threadId, { studio = false }, {
+                    studio = false
+                    startActivity(Intent(this, ComposeSettingsActivity::class.java))
+                }, { draft = it; studio = false })
                 ChatScreen(
+                    controls = {
+                        ControlStrip(talking, { if (talking) endVoice() else beginVoice() }, { studio = true },
+                            { endVoice(); ActionGate.stop(); awaiting = false })
+                        if (attachment != null) androidx.compose.material3.TextButton(onClick={attachment = null; attachmentName = ""}) {
+                            androidx.compose.material3.Text("Remove · $attachmentName",color=ai.hermes.bridge.ui.theme.HermesColor.warm)
+                        }
+                    },
                     header = header,
                     messages = messages,
                     draft = draft,
                     onDraftChange = { draft = it },
-                    onSend = { text ->
-                        if (text.isBlank()) return@ChatScreen
-                        val body = text.trim()
-                        draft = ""
-                        ChatRecorder.user(this@ComposeChatActivity, threadId, body)
-                        awaiting = true
-                        awaitingSince = System.currentTimeMillis()
-                        ChatState.runThread = threadId
-                        // Single real tool-capable loop: relay mode does not silently
-                        // send a one-shot string to Hermes' chat responder anymore.
-                        // Both modes use the selected provider + native PhoneAgent tools.
-                        val direct = AiProviders.getMode(this@ComposeChatActivity) == AiProviders.MODE_DIRECT
-                        if (!PhoneAgent.hasProvider(this@ComposeChatActivity)) {
-                            awaiting = false
-                            ChatRecorder.note(this@ComposeChatActivity, threadId,
-                                "Agent needs a provider + model. Open Settings → AI Control, select provider/model, then retry.")
-                        } else {
-                            if (!direct && !BridgeService.isRunning) BridgeUi.connect(this@ComposeChatActivity)
-                            PhoneAgent.runFor(threadId, body, this@ComposeChatActivity) {
-                                awaiting = false; ChatState.runThread = null; reload()
-                            }
-                        }
-                        reload()
-                    },
-                    onAttach = { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 42) },
+                    onSend = { submit(it) },
+                    onAttach = { pickFile() },
+
                     onMicToggle = { startVoice() },
                     onApprove = { id -> resolve(id, true) },
                     onDeny = { id -> resolve(id, false) },
@@ -99,10 +90,90 @@ class ComposeChatActivity : ComponentActivity() {
         }
     }
 
-    private fun resolve(id: String, allow: Boolean) {
-        val ok = PhoneAgent.resolveApproval(id, allow) || BridgeService.sendApprovalResponse(id, allow)
-        if (ok) ChatStore.updateMessage(this, "a-$id", status = if (allow) "allowed" else "denied")
+    private var attachment by mutableStateOf<android.net.Uri?>(null)
+    private var attachmentName by mutableStateOf("")
+    private var talking by mutableStateOf(false)
+    private var tts: android.speech.tts.TextToSpeech? = null
+    private fun pickFile() {
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("image/*","application/pdf")),42)
+    }
+
+    private fun submit(text: String) {
+        if (text.isBlank()) return
+        if (PhoneAgent.running || ActionGate.paused.value) { J.toast(this,"Busy or paused"); endVoice(); return }
+        val direct = threadId != "relay" || AiProviders.getMode(this) == AiProviders.MODE_DIRECT
+        if (!direct && attachment != null) { J.toast(this,"Select Direct AI for attachments"); return }
+        if (direct && !PhoneAgent.hasProvider(this,threadId)) {
+            J.toast(this,"Select provider and model in Settings"); endVoice(); return
+        }
+        val body = text.trim()
+        val file = attachment
+        ChatRecorder.user(this,threadId,body)
+        draft = ""; attachment = null; attachmentName = ""
+        awaiting = true
+        awaitingSince = System.currentTimeMillis()
+        if (!direct) {
+            if (!BridgeService.sendPhoneMessage(body)) {
+                awaiting = false
+                ChatRecorder.note(this,threadId,"Relay offline. Connect in Settings.")
+            }
+        } else PhoneAgent.runFor(threadId,body,this,file) {
+            awaiting = false; reload()
+            if (talking) {
+                val reply = ChatStore.messages(this,threadId,4).lastOrNull { it.role == ChatStore.ROLE_BOT && it.ts >= awaitingSince }
+                if (reply == null || tts?.speak(reply.text.take(3800), android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"answer") != 0) endVoice()
+            }
+        }
         reload()
+    }
+
+    private fun resolve(row: String, allow: Boolean) {
+        val decision = when {
+            row.startsWith("a-local-") -> ActionGate.decide(row.removePrefix("a-"),allow)
+            row.startsWith("a-peer-") -> BridgeService.sendApprovalResponse(row.removePrefix("a-peer-"),allow)
+            else -> false
+        }
+        if (decision) ChatStore.updateMessage(this,row,status=if (allow) "allowed" else "denied")
+        else J.toast(this,"Request expired or disconnected")
+        reload()
+    }
+
+    private fun endVoice() {
+        talking=false; PhoneAgent.voiceSession=false
+        recognizer?.cancel()
+        tts?.stop(); tts?.shutdown(); tts=null
+    }
+
+    private fun beginVoice() {
+        if (threadId == "relay" && AiProviders.getMode(this) != AiProviders.MODE_DIRECT) {
+            J.toast(this,"Select Direct AI to talk"); return
+        }
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 13); return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this) || !PhoneAgent.hasProvider(this,threadId) || attachment != null) {
+            J.toast(this,"Check speech recognition, model and attachments"); return
+        }
+        talking=true; PhoneAgent.voiceSession=true
+        tts=android.speech.tts.TextToSpeech(this) { status ->
+            handler.post {
+                if (!talking) return@post
+                if (status != 0) { endVoice(); J.toast(this,"Speech unavailable"); return@post }
+                tts?.setOnUtteranceProgressListener(object: android.speech.tts.UtteranceProgressListener() {
+                    override fun onStart(id:String?) {}
+                    override fun onDone(id:String?) { handler.post { if(talking) startVoice() } }
+                    override fun onError(id:String?) { handler.post { endVoice() } }
+                })
+                startVoice()
+            }
+        }
+    }
+    override fun onRequestPermissionsResult(code:Int, p:Array<String>, g:IntArray) {
+        super.onRequestPermissionsResult(code,p,g)
+        if (g.firstOrNull()==android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            if(code==13) beginVoice() else if(code==12) startVoice()
+        }
     }
 
     private fun startVoice() {
@@ -116,10 +187,10 @@ class ComposeChatActivity : ComponentActivity() {
                 override fun onRmsChanged(rms: Float) {}
                 override fun onBufferReceived(b: ByteArray?) {}
                 override fun onEndOfSpeech() {}
-                override fun onError(e: Int) { J.toast(this@ComposeChatActivity, "Voice error") }
+                override fun onError(e: Int) { if(talking) endVoice(); J.toast(this@ComposeChatActivity, "Voice error") }
                 override fun onResults(r: Bundle?) {
                     val t = r?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                    if (t.isNotBlank()) draft = t
+                    if (t.isNotBlank()) { if (talking) submit(t) else draft = t } else endVoice()
                 }
                 override fun onPartialResults(r: Bundle?) {}
                 override fun onEvent(t: Int, p: Bundle?) {}
@@ -156,8 +227,7 @@ class ComposeChatActivity : ComponentActivity() {
                         else -> "Working…"
                     }
                 }
-                !connected -> "Offline"
-                AiProviders.getMode(this) == AiProviders.MODE_DIRECT -> if (AiProviders.getActiveModel(this).isBlank()) "No model" else "Online"
+                threadId != "relay" || AiProviders.getMode(this) == AiProviders.MODE_DIRECT -> if (!PhoneAgent.hasProvider(this,threadId)) "No model" else "Direct AI"
                 connected -> "Online"
                 else -> "Offline"
             },
@@ -185,14 +255,18 @@ class ComposeChatActivity : ComponentActivity() {
                         steps.any { it.status == "error" } -> "error"
                         else -> "done"
                     }
-                    val secs = ((msgs[j - 1].ts - msgs[i].ts) / 100.0)
+                    val secs = ((msgs[j - 1].ts - msgs[i].ts) / 1000.0)
                     out.add(ChatMessage.Task(msgs[i].id, steps, "%.1fs".format(secs.coerceAtLeast(0.1)), status))
                     i = j
                 }
                 m.kind == ChatStore.MSG_APPROVAL -> {
-                    out.add(ChatMessage.Approval(m.id, m.text, m.detail, m.extra))
+                    val active = m.status=="pending" && (m.id.startsWith("a-peer-") ||
+                        (m.id.startsWith("a-local-") && ActionGate.pending(m.id.removePrefix("a-"))))
+                    if (active) out.add(ChatMessage.Approval(m.id,m.text,m.detail,m.extra))
+                    else out.add(ChatMessage.Note(m.id,m.text + " · " + if(m.status=="pending") "expired" else m.status))
                     i++
                 }
+
                 m.role == ChatStore.ROLE_USER -> { out.add(ChatMessage.User(m.id, m.text)); i++ }
                 m.role == ChatStore.ROLE_SYSTEM -> { out.add(ChatMessage.Note(m.id, m.text)); i++ }
                 else -> { out.add(ChatMessage.Assistant(m.id, m.text)); i++ }
@@ -203,6 +277,7 @@ class ComposeChatActivity : ComponentActivity() {
 
     override fun onResume() { super.onResume(); ChatState.openThread = threadId; ChatStore.markRead(this, threadId); ChatState.watch(watcher); handler.post(tick); reload() }
     override fun onPause() {
+        endVoice()
         super.onPause(); ChatState.openThread = null; ChatState.unwatch(watcher); handler.removeCallbacks(tick)
     }
 
@@ -216,7 +291,9 @@ class ComposeChatActivity : ComponentActivity() {
                     if (c.moveToFirst()) name = c.getString(0) ?: name
                 }
             } catch (_: Exception) {}
-            draft = (draft + "\n\n[attached: $name]").trim()
+            attachment = data.data
+            attachmentName = name
+            if (draft.isBlank()) draft = "Analyze this attachment"
         }
     }
 }

@@ -14,6 +14,8 @@ class HermesApp : Application() {
     override fun onCreate() {
         super.onCreate()
         CrashReporter.install(this)
+        BridgeContextHolder.init(this)
+        SpeechOutput.init()
         J.loadFonts(this)
         ChatRecorder.register(this)
         ChatStore.ensureRelay(this)

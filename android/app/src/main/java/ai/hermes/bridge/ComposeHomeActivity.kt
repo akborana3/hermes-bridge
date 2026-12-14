@@ -111,7 +111,7 @@ class ComposeHomeActivity : ComponentActivity() {
                     },
                     onOpenSettings = { startActivity(Intent(this, ComposeSettingsActivity::class.java)) },
                     onOpenChats = { startActivity(Intent(this, ComposeChatsActivity::class.java)) },
-                    onAttach = { startActivity(Intent(this, ComposeChatsActivity::class.java)) },
+                    onAttach = { startActivity(Intent(this, ComposeChatActivity::class.java).putExtra("attach",true)) },
                 )
             }
         }

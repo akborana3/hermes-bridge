@@ -79,11 +79,17 @@ fun ChatScreen(
     onClear: () -> Unit,
     onToggleVoice: () -> Unit,
     onOpenToolsHelp: () -> Unit,
+    controls: @Composable () -> Unit = {},
 ) {
     Scaffold(containerColor = HermesColor.bg) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             ChatHeader(header, onBack, onOpenProfile, onRename, onClear, onToggleVoice, onOpenToolsHelp)
-            LazyColumn(
+            controls()
+            val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
+            androidx.compose.runtime.LaunchedEffect(messages.lastOrNull()?.id) {
+                if (messages.isNotEmpty()) scroll.scrollToItem(messages.lastIndex)
+            }
+            LazyColumn(state = scroll,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),

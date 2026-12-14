@@ -7,7 +7,7 @@ import org.json.JSONObject
 object Prefs {
     private const val FILE = "bridge_prefs"
 
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private fun prefs(ctx: Context) = Vault.prefs(ctx, FILE)
 
     fun serverUrl(ctx: Context): String? = prefs(ctx).getString("server_url", null)
     fun setServerUrl(ctx: Context, v: String) = prefs(ctx).edit().putString("server_url", v).apply()
@@ -25,7 +25,7 @@ object Prefs {
      * saved value verbatim, so users who explicitly disabled it stay muted.
      * Note: this flag only mutes AUDIO — captions/orb are always driven.
      */
-    fun speakReplies(ctx: Context): Boolean = prefs(ctx).getBoolean("speak_replies", true)
+    fun speakReplies(ctx: Context): Boolean = prefs(ctx).getBoolean("speak_replies", false)
     fun setSpeakReplies(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("speak_replies", v).apply()
 
     /** Selected TTS voice id. Defaults to ElevenLabs "af_heart". */

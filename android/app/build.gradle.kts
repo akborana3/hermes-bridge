@@ -11,8 +11,9 @@ android {
         applicationId = "ai.hermes.bridge"
         minSdk = 26
         targetSdk = 34
-        versionCode = 32
-        versionName = "6.6"
+        versionCode = 33
+        versionName = "7.0"
+        if (project.hasProperty("preview")) applicationIdSuffix = ".preview"
     }
 
     buildFeatures { compose = true }
@@ -32,6 +33,8 @@ android {
 }
 
 dependencies {
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    testImplementation("junit:junit:4.13.2")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("com.google.android.material:material:1.11.0")

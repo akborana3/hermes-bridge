@@ -33,6 +33,12 @@ object PhoneTools {
 
     /** The tools array for POST /chat/completions. */
     val schemas: JSONArray = JSONArray().apply {
+        put(fn("social_draft", "Prepare a text draft for the user to send from WhatsApp, Telegram or Instagram.",
+            obj(JSONObject().put("app", enumProp(listOf("whatsapp","telegram","instagram"), "Destination"))
+                .put("text", prop("string", "Draft")), listOf("app","text"))))
+        put(fn("ai_call", "Ask user to start a paid AI voice call on their configured calling relay. E.164 numbers only.",
+            obj(JSONObject().put("number", prop("string", "Destination"))
+                .put("goal", prop("string", "Conversation goal")), listOf("number","goal"))))
         put(fn("observe",
             "Read the current screen: foreground app/activity plus visible UI nodes (id, text, desc, cls, bounds, clickable, editable). ALWAYS call this before acting so you know what is on screen.",
             obj(JSONObject())))

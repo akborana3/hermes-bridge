@@ -14,10 +14,12 @@ object ActionGate {
     val activity = mutableStateOf("Ready")
     private val epoch = AtomicLong()
     private class Decision {
+        @Volatile var needsReturn = false
         val latch = CountDownLatch(1)
         @Volatile var allowed = false
     }
     private val waiting = ConcurrentHashMap<String, Decision>()
+    fun returnToTarget(id: String) = waiting[id]?.needsReturn == true
     fun pending(id: String) = waiting.containsKey(id)
     fun decide(id: String, allow: Boolean): Boolean {
         val request = waiting.remove(id) ?: return false
@@ -86,13 +88,19 @@ object ActionGate {
         try {
             require(detail.length <= 4096) { "Action too large to review" }
             if (paused.value || stamp != epoch.get()) return false
+            d.needsReturn = target != null
             val title = if (action == "ai_call") "Start a paid AI call?" else "Allow $action once?"
             ChatStore.add(ctx, ChatStore.Message("a-$id",thread,ChatStore.ROLE_APPROVAL,ChatStore.MSG_APPROVAL,
                 title, source + (target?.let { " · $it" } ?: ""), "pending",System.currentTimeMillis(),detail))
             ChatState.changed(thread)
             activity.value = "Review · $action"
-            return d.latch.await(seconds.coerceIn(1L,120L),TimeUnit.SECONDS) && d.allowed &&
-                stamp == epoch.get() && !paused.value && (target == null || BridgeAccessibilityService.foreground() == target)
+            if (!d.latch.await(seconds.coerceIn(1L,120L),TimeUnit.SECONDS) || !d.allowed) return false
+            if (target != null) {
+                val end = android.os.SystemClock.elapsedRealtime() + 2500
+                while (BridgeAccessibilityService.foreground()!=target && android.os.SystemClock.elapsedRealtime()<end) Thread.sleep(80)
+                check(BridgeAccessibilityService.foreground()==target) { "The target app changed" }
+            }
+            return stamp == epoch.get() && !paused.value
         } finally {
             waiting.remove(id)
             ChatStore.updateMessage(ctx,"a-$id",status = if (d.allowed) "allowed" else if (d.latch.count == 0L) "denied" else "expired")

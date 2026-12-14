@@ -79,6 +79,8 @@ class BridgeService : Service() {
     @Volatile private var shouldRun = false
     @Volatile private var connectionGeneration = 0L
     private val dispatcher = CommandDispatcher()
+    private val commands = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private inner class WsListener(private val generation: Long) : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
@@ -141,15 +143,23 @@ class BridgeService : Service() {
                 val ctx = this@BridgeService
                 val wait = msg.optLong("timeout_ms", 30000).coerceIn(1000L,120000L)
                 val until = android.os.SystemClock.elapsedRealtime() + wait - 400
-                val reply = try {
-                    check(AiProviders.getMode(ctx) == AiProviders.MODE_RELAY) { "Relay disabled" }
-                    check(ActionGate.authorize(ctx,"relay",action,params,true,wait / 1000)) { "Not approved" }
-                    check(generation == connectionGeneration && shouldRun && webSocket === Companion.webSocket &&
-                        android.os.SystemClock.elapsedRealtime() < until && AiProviders.getMode(ctx) == AiProviders.MODE_RELAY) { "Expired" }
-                    dispatcher.dispatch(id,action,params)
-                } catch (e: Exception) { JSONObject().put("ok",false).put("error",e.message ?: "Denied") }
-                reply.put("id",msg.opt("id"))
-                webSocket.send(reply.toString())
+                if (!busy.compareAndSet(false, true)) {
+                    webSocket.send(JSONObject().put("id",msg.opt("id")).put("ok",false).put("error","Phone busy").toString())
+                    return
+                }
+                commands.execute {
+                    try {
+                        val reply = try {
+                            check(AiProviders.getMode(ctx) == AiProviders.MODE_RELAY) { "Relay disabled" }
+                            check(ActionGate.authorize(ctx,"relay",action,params,true,wait / 1000)) { "Not approved" }
+                            check(generation == connectionGeneration && shouldRun && webSocket === Companion.webSocket &&
+                                android.os.SystemClock.elapsedRealtime() < until && AiProviders.getMode(ctx) == AiProviders.MODE_RELAY) { "Expired" }
+                            dispatcher.dispatch(id,action,params)
+                        } catch (e: Exception) { JSONObject().put("ok",false).put("error",e.message ?: "Denied") }
+                        reply.put("id",msg.opt("id"))
+                        webSocket.send(reply.toString())
+                    } finally { busy.set(false) }
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "bad message: ${e.message}")
             }
@@ -230,7 +240,7 @@ class BridgeService : Service() {
         updateState("waiting for relay")
         // Normalize the base: accept full endpoint URLs (…/phone), bare hosts,
         // https:// pasted instead of wss://, and stray whitespace. The final
-        // request URL is always <scheme>://<host>/phone?token=….
+        // Credentials are sent in the Authorization header.
         val raw = url.trim().removeSuffix("/")
         val base = Regex("^https?://").replace(raw, "wss://").replace(Regex("/phone$"), "")
         try {
@@ -290,6 +300,7 @@ class BridgeService : Service() {
 
     override fun onDestroy() {
         shouldRun = false
+        commands.shutdownNow()
         isRunning = false
         updateState("disconnected")
         handler.removeCallbacksAndMessages(null)

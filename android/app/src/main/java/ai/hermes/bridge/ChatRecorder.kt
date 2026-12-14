@@ -100,7 +100,6 @@ object ChatRecorder {
     /** Persist an agent reply directly (relay or direct), with dedupe. */
     fun reply(ctx: Context, thread: String, text: String) {
         if (text.isBlank()) return
-        if (lastFinished[thread] == text) return
         val recent = ChatStore.messages(ctx, thread, 6).lastOrNull()
         if (recent != null && recent.role == ChatStore.ROLE_BOT && recent.text.trim() == text.trim()) {
             lastFinished[thread] = text

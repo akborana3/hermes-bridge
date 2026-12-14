@@ -9,6 +9,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.*
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -109,7 +111,7 @@ class ComposeSettingsActivity : ComponentActivity() {
                     onBack = { finish() },
                     onServerUrlChange = { state = settingsState(it) },
                     onSaveUrl = { Prefs.setServerUrl(this, state.serverUrl); state = settingsState(state.serverUrl) },
-                    onConnect = { Prefs.setServerUrl(this, state.serverUrl); BridgeUi.connect(this); state = settingsState(state.serverUrl) },
+                    onConnect = { AiProviders.setMode(this,AiProviders.MODE_RELAY); Prefs.setServerUrl(this, state.serverUrl); BridgeUi.connect(this); state = settingsState(state.serverUrl) },
                     onDisconnect = { BridgeUi.disconnect(this); state = settingsState(state.serverUrl) },
                     onSetMode = { m ->
                         AiProviders.setMode(this, if (m == "DIRECT") AiProviders.MODE_DIRECT else AiProviders.MODE_RELAY)
@@ -151,6 +153,7 @@ class ComposeSettingsActivity : ComponentActivity() {
 
     private fun saveProvider(name: String, url: String, key: String, client: String) {
         val p = preset ?: return
+        if (!url.ifBlank { p.baseUrl }.trim().startsWith("https://")) { J.toast(this,"HTTPS URL required"); return }
         AiProviders.add(this, AiProviders.Provider(
             "","${name.ifBlank { p.label }}", url.ifBlank { p.baseUrl }, key,
             p.authType, "", 0L, client,
@@ -306,7 +309,7 @@ private fun ProviderDialogs(
             onDismissRequest = onClose,
             title = { Text("Add provider") },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     AiProviders.presets.forEach { p ->
                         Text(p.label, Modifier.fillMaxWidth().padding(vertical = 10.dp).clickable { onPickPreset(p) })
                     }

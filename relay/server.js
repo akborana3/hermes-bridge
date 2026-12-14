@@ -23,7 +23,8 @@ const HEAVY_ACTIONS = new Set([
 const { WebSocketServer, WebSocket } = require('ws');
 const { ScheduleStore } = require('./schedule-store');
 
-const VERSION = '1.2.0';
+const VERSION = '2.0.0';
+const voice = require('./voice').voice(process.env);
 const SCHEDULE_FILE = process.env.SCHEDULE_FILE || path.join(__dirname, 'schedules.json');
 const schedules = new ScheduleStore(SCHEDULE_FILE);
 let scheduleRunner = null;
@@ -119,7 +120,7 @@ function pushToPhone(payload, res, okBody) {
 // bytes are cached on disk keyed by sha256(text+voice).
 // ---------------------------------------------------------------------------
 const TTS_ENDPOINT = 'https://monica.im/api/audio/speech';
-const TTS_CACHE_DIR = path.join(__dirname, 'tts-cache');
+const TTS_CACHE_DIR = path.join(process.env.STATE_DIR || __dirname, 'tts-cache');
 const TTS_CACHE_MAX_FILES = 100;
 const TTS_MAX_CHARS = 450;
 const TTS_DEFAULT_VOICE = 'af_heart';
@@ -312,7 +313,28 @@ const server = http.createServer(async (req, res) => {
   const agentAuth = equal(req.headers.authorization, `Bearer ${AGENT_TOKEN}`);
   // v6: the phone calls /tts with its DEVICE_TOKEN; existing endpoints stay agent-only.
   const ttsAuth = equal(req.headers.authorization, `Bearer ${DEVICE_TOKEN}`);
-  if (!agentAuth && !(isTtsEndpoint && ttsAuth)) {
+  if (req.method === 'POST' && url.pathname.startsWith('/voice/turn/')) {
+    try {
+      let data = '';
+      req.setEncoding('utf8');
+      for await (const chunk of req) {
+        data += chunk;
+        if (data.length > 16384) return json(res,413,{ok:false});
+      }
+      const response = await voice.turn(req.url,new URLSearchParams(data),req.headers['x-twilio-signature']);
+      if (!response) return json(res,403,{ok:false});
+      res.writeHead(200,{'Content-Type':'text/xml'});
+      return res.end(response);
+    } catch { return json(res,400,{ok:false}); }
+  }
+  if (ttsAuth && req.method === 'POST' && url.pathname === '/voice/start') {
+    const body = await readJsonBody(req,res,4096);
+    if (body === null) return;
+    try { return json(res,202,await voice.start(body)); }
+    catch { return json(res,400,{ok:false,error:'Voice unavailable or destination rejected'}); }
+  }
+  const phoneEndpoint = isTtsEndpoint || ['/schedules','/schedule_tool'].includes(url.pathname);
+  if (!agentAuth && !(phoneEndpoint && ttsAuth)) {
     res.setHeader('WWW-Authenticate', 'Bearer');
     return json(res, 401, { ok: false, error: 'Unauthorized' });
   }
@@ -681,4 +703,4 @@ function shutdown() {
 }
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
-server.listen(PORT, '0.0.0.0', () => console.log(`${new Date().toISOString()} Hermes bridge listening on ${PORT}`));
+server.listen(PORT, process.env.BIND_HOST || '0.0.0.0', () => console.log(`${new Date().toISOString()} Hermes bridge listening on ${PORT}`));

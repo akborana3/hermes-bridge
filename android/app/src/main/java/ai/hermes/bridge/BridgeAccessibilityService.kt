@@ -99,7 +99,7 @@ class BridgeAccessibilityService : AccessibilityService() {
     }
 
     private fun walk(node: AccessibilityNodeInfo, depth: Int, out: JSONArray) {
-        if (out.length() >= NODE_CAP || depth > MAX_DEPTH) return
+        if (out.length() >= NODE_CAP || depth > MAX_DEPTH || node.isPassword || !ActionGate.appEnabled(this,node.packageName?.toString().orEmpty())) return
         val rect = Rect()
         node.getBoundsInScreen(rect)
         if (node.isVisibleToUser && rect.width() > 0 && rect.height() > 0) {

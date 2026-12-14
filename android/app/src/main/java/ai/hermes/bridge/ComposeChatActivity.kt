@@ -129,13 +129,15 @@ class ComposeChatActivity : ComponentActivity() {
     }
 
     private fun resolve(row: String, allow: Boolean) {
+        val returnToApp = allow && ActionGate.returnToTarget(row.removePrefix("a-"))
         val decision = when {
-            row.startsWith("a-local-") -> ActionGate.decide(row.removePrefix("a-"),allow)
-            row.startsWith("a-peer-") -> BridgeService.sendApprovalResponse(row.removePrefix("a-peer-"),allow)
+            row.startsWith("a-local-") -> ActionGate.decide(Routing.localApproval(row)!!,allow)
+            row.startsWith("a-peer-") -> BridgeService.sendApprovalResponse(Routing.remoteApproval(row)!!,allow)
             else -> false
         }
         if (decision) ChatStore.updateMessage(this,row,status=if (allow) "allowed" else "denied")
         else J.toast(this,"Request expired or disconnected")
+        if (decision && returnToApp) moveTaskToBack(true)
         reload()
     }
 

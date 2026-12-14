@@ -177,9 +177,10 @@ object ExtendedTools {
                 val base = (Prefs.serverUrl(ctx) ?: error("Relay URL is not set")).trim().removeSuffix("/")
                     .replace(Regex("^wss://"), "https://").replace(Regex("^ws://"), "http://")
                     .replace(Regex("/phone$"), "")
-                val token = BridgeContextHolder.scheduleAgentToken(ctx) ?: error("relay AGENT_TOKEN is required to manage schedules")
+                require(base.startsWith("https://"))
+                val token = Prefs.deviceToken(ctx)
                 val conn = (java.net.URL(base + path).openConnection() as java.net.HttpURLConnection).apply {
-                    requestMethod = method; connectTimeout = 8000; readTimeout = 15000
+                    instanceFollowRedirects = false; requestMethod = method; connectTimeout = 8000; readTimeout = 15000
                     setRequestProperty("Authorization", "Bearer $token")
                     if (method == "POST") { doOutput = true; setRequestProperty("Content-Type", "application/json") }
                 }

@@ -67,7 +67,10 @@ class ComposeHomeActivity : ComponentActivity() {
         if (AiProviders.getMode(this) == AiProviders.MODE_DIRECT) PhoneAgent.runFor("relay", text, this)
         else if (!BridgeService.sendPhoneMessage(text)) ChatRecorder.note(this, "relay", "Relay not connected.")
         draft = ""
+        openConversation()
     }
+
+    private fun openConversation() { startActivity(Intent(this, ComposeChatActivity::class.java).putExtra("thread", "relay")) }
 
     override fun onRequestPermissionsResult(code: Int, p: Array<String>, g: IntArray) {
         super.onRequestPermissionsResult(code, p, g)
@@ -101,6 +104,7 @@ class ComposeHomeActivity : ComponentActivity() {
                             } else if (!BridgeService.sendPhoneMessage(text.trim())) {
                                 ChatRecorder.note(this, "relay", "Relay not connected. Open Settings → Connect.")
                             }
+                            openConversation()
                         }
                     },
                     onOpenThread = { startActivity(Intent(this, ComposeChatActivity::class.java).putExtra("thread", "relay")) },
@@ -148,7 +152,7 @@ class ComposeHomeActivity : ComponentActivity() {
         val t = ChatStore.thread(this, "relay") ?: ChatStore.ensureRelay(this)
         return HomeUiState(
             mode = if (AiProviders.getMode(this) == AiProviders.MODE_DIRECT) "DIRECT" else "RELAY",
-            connection = Prefs.connState(this).uppercase(),
+            connection = if (AiProviders.getMode(this)==AiProviders.MODE_DIRECT) { if (PhoneAgent.hasProvider(this)) "CONNECTED" else "OFFLINE" } else Prefs.connState(this).uppercase(),
             agentState = agent,
             greeting = greeting,
             botShape = t.shape,

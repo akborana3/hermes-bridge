@@ -13,7 +13,10 @@ android {
         targetSdk = 34
         versionCode = 33
         versionName = "7.0"
-        if (project.hasProperty("preview")) applicationIdSuffix = ".preview"
+        if (project.hasProperty("preview")) {
+            applicationId = "ai.hermes.bridge.preview"
+            manifestPlaceholders["appTitle"] = "Hermes Preview"
+        } else manifestPlaceholders["appTitle"] = "@string/app_name"
     }
 
     buildFeatures { compose = true }

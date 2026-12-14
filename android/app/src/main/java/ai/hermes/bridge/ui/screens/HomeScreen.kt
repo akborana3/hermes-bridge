@@ -4,6 +4,8 @@ package ai.hermes.bridge.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,12 +88,13 @@ fun HomeScreen(
             Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
                 TopBar(mode = state.mode, onSetMode = onSetMode, onOpenChats = onOpenChats, onOpenSettings = onOpenSettings)
 
-                Spacer(Modifier.height(28.dp))
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                Spacer(Modifier.height(22.dp))
                 Text(state.greeting, style = HermesType.display, color = HermesColor.ink)
                 Text(
                     text = when (state.agentState) {
                         "LISTENING" -> "Listening…"
-                        "THINKING" -> "Thinking…"
+                        "THINKING", "PROCESSING" -> ai.hermes.bridge.ActionGate.activity.value
                         "SPEAKING" -> "Speaking…"
                         else -> "I'm here. Tap the face or type below."
                     },
@@ -104,7 +107,7 @@ fun HomeScreen(
                         shape = state.botShape,
                         color = state.botColor,
                         state = state.agentState.lowercase(),
-                        size = 220.dp,
+                        size = 190.dp,
                         modifier = Modifier
                             .combinedClickable(onClick = onTapFace)
                             .semantics { contentDescription = "Hermes, tap to talk" },
@@ -124,7 +127,8 @@ fun HomeScreen(
                     onLongPress = onOpenThreadLongPress,
                 )
 
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(12.dp))
+                }
                 Composer(
                     value = draft,
                     onValueChange = onDraftChange,
@@ -145,7 +149,7 @@ private fun TopBar(mode: String, onSetMode: (String) -> Unit, onOpenChats: () ->
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text("HERMES", style = HermesType.monoKicker, color = HermesColor.ink)
+        Text("HERMES  /  7", style = HermesType.monoKicker, color = HermesColor.ink)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier

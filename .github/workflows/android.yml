@@ -11,6 +11,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -25,4 +27,27 @@ jobs:
         with:
           gradle-version: '8.7'
           cache-disabled: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test relay isolation, schedules and voice (no live calls)
+        working-directory: relay
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test test-agent*.js test-scheduler-store.js test-users.js test-voice.js
       - run: gradle -p android --no-daemon -Ppreview --max-workers=2 testReleaseUnitTest assembleRelease
+      - name: Sign and verify preview
+        env:
+          PREVIEW_KEYSTORE_BASE64: ${{ secrets.PREVIEW_KEYSTORE_BASE64 }}
+          PREVIEW_ALIAS: ${{ secrets.PREVIEW_ALIAS }}
+          PREVIEW_PASSWORD: ${{ secrets.PREVIEW_PASSWORD }}
+        run: bash ci/sign.sh
+      - name: Install and launch on a clean Android 13 emulator
+        if: github.ref == 'refs/heads/upgrade-assistant'
+        timeout-minutes: 8
+        run: bash ci/smoke.sh
+      - name: Publish and verify latest APK, then prune previous previews
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/release.sh

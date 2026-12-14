@@ -121,6 +121,8 @@ object ChatStore {
     }
 
     fun delete(ctx: Context, id: String) {
+        PhoneAgent.clearHistory(id)
+        Vault.prefs(ctx,"controls").edit().remove("memory:$id").remove("flows:$id").apply()
         if (id == relayId) {
             db(ctx).delete("messages", "thread=?", arrayOf(id))
             db(ctx).execSQL("UPDATE threads SET last_text='', updated=? WHERE id=?", arrayOf(System.currentTimeMillis(), id))

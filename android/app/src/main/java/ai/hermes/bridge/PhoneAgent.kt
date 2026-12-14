@@ -13,8 +13,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -33,12 +31,11 @@ object PhoneAgent {
 
     private const val TAG = "PhoneAgent"
     private const val MAX_ITERS = 12
-    private const val APPROVAL_TIMEOUT_S = 120L
     private const val HISTORY_CAP = 48
     private const val TOOL_RESULT_CAP = 12000
 
     private const val SYSTEM_PROMPT =
-        "You control this Android phone via tools. Call observe before acting. Use act to tap/type. " +
+        "You control this Android phone via tools. Use native tools first. Only observe when a screen task requires it. Never retry a blocked action through a different tool. Use act to tap/type. " +
         "Use find_nodes to locate/verify elements without clicking, wait after actions that trigger " +
         "loading or navigation (instead of guessing delays), and scroll to reveal more content. " +
         "Be concise. Confirm destructive actions. Destructive tools (sms_send, call, file_delete) " +
@@ -120,7 +117,7 @@ object PhoneAgent {
         !AiProviders.getActive(ctx)?.baseUrl.isNullOrBlank() && modelFor(ctx,thread).isNotBlank()
 
     private fun modelFor(ctx: Context, thread: String) =
-        ChatStore.thread(ctx,thread)?.model.orEmpty().ifBlank { AiProviders.getActiveModel(ctx) }.trim()
+        Routing.model(ChatStore.thread(ctx,thread)?.model, AiProviders.getActiveModel(ctx))
 
     /** v11: start a fresh conversation session (drops the in-memory history). */
     fun clearHistory(thread: String? = null) {
@@ -146,8 +143,8 @@ object PhoneAgent {
             try {
                 return chatCompletion(provider.baseUrl, provider.apiKey, model, messages,tools)
             } catch (e: IOException) {
-                if (cancelled || fallback == null || alternate.isBlank() || fallback.id == provider.id ||
-                    (e is HttpFailure && e.status != 429 && e.status !in 500..599)) throw e
+                if (cancelled || fallback == null ||
+                    !Routing.retry((e as? HttpFailure)?.status,provider.id,fallback.id,alternate)) throw e
                 provider = fallback
                 model = alternate
                 ChatRecorder.note(ctx,thread,"Switched to ${provider.name} · $model")
@@ -217,6 +214,8 @@ object PhoneAgent {
                 for (i in 0 until toolCalls.length()) {
                     val call = toolCalls.optJSONObject(i) ?: continue
                     val callId = call.optString("id").ifBlank { "call-$iter-$i" }
+                    call.put("id",callId)
+                    val stepId = "$streamId-$iter-$i"
                     val fnObj = call.optJSONObject("function") ?: JSONObject()
                     val name = fnObj.optString("name")
                     val params = try {
@@ -224,13 +223,13 @@ object PhoneAgent {
                     } catch (e: Exception) { JSONObject() }
                     val label = label(name, params)
 
-                    emitToolStep(ctx, callId, name, label, JauntyEvents.STATUS_RUNNING, "")
+                    emitToolStep(ctx, stepId, name, label, JauntyEvents.STATUS_RUNNING, "")
 
                     val reply = try {
                         ActionGate.checkpoint()
                         ActionGate.activity.value = label
                         if (!ActionGate.authorize(ctx, thread, name, params, false, source = "Direct · ${provider.name}")) {
-                            emitToolStep(ctx, callId, name, label, JauntyEvents.STATUS_ERROR, "Not approved")
+                            emitToolStep(ctx, stepId, name, label, JauntyEvents.STATUS_ERROR, "Not approved")
                             clearHistory(thread)
                             finish(ctx,thread,"Stopped. The action was not approved.")
                             return
@@ -243,7 +242,7 @@ object PhoneAgent {
                     }
                     val ok = reply.optBoolean("ok", false)
                     val detail = if (ok) brief(reply.optJSONObject("result")) else reply.optString("error", "failed")
-                    emitToolStep(ctx, callId, name, label,
+                    emitToolStep(ctx, stepId, name, label,
                         if (ok) JauntyEvents.STATUS_DONE else JauntyEvents.STATUS_ERROR, detail)
                     history.put(toolMsg(callId, truncate(reply.toString(), TOOL_RESULT_CAP)))
                 }

@@ -30,3 +30,6 @@ auto-reply-state.json
 .DS_Store
 Thumbs.db
 *.zip
+
+relay/users.private.json
+relay/private-state/

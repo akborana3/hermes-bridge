@@ -22,7 +22,7 @@ class NotificationCatcher : NotificationListenerService() {
             val svc = instance ?: throw IllegalStateException("notification listener not connected")
             val arr = JSONArray()
             for (sbn in svc.activeNotifications) {
-                if (!ActionGate.appEnabled(svc, sbn.packageName)) continue
+                if (!ActionGate.appEnabled(svc, sbn.packageName,notification=true)) continue
                 val extras = sbn.notification.extras
                 arr.put(
                     JSONObject()
@@ -39,7 +39,7 @@ class NotificationCatcher : NotificationListenerService() {
             val svc = instance ?: throw IllegalStateException("notification listener not connected")
             val key = params.optString("key")
             val source = svc.activeNotifications.first { it.key == key }
-            require(ActionGate.appEnabled(svc, source.packageName))
+            require(ActionGate.appEnabled(svc, source.packageName,notification=true))
             when (params.optString("act")) {
                 "dismiss" -> svc.cancelNotification(key)
                 "open" -> {

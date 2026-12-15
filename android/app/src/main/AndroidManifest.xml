@@ -41,7 +41,8 @@
         android:name=".HermesApp"
         android:allowBackup="false"
         android:hardwareAccelerated="true"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/hermes_personal"
+        android:roundIcon="@mipmap/hermes_personal"
         android:label="${appTitle}"
         android:theme="@style/Theme.HermesBridge"
         android:usesCleartextTraffic="false">

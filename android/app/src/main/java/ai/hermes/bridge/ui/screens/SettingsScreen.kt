@@ -147,8 +147,15 @@ fun SettingsScreen(
                         2 -> {
                             GroupCard {
                                 Heading("App access")
-                                Hint("Allow each app in Studio. For WhatsApp, enable Contacts and Accessibility, then try “WhatsApp Deep Roommate: hello” in Direct. Review the recipient and text once.")
+                                Hint("Enable Accessibility for navigation. Studio can optionally limit which apps are available. For WhatsApp, enable Contacts and try “WhatsApp Alex: hello” in Direct.")
                                 Button(onClick={ ctx.startActivity(android.content.Intent(ctx,ai.hermes.bridge.ComposeChatActivity::class.java).putExtra("studio",true)) }) { Text("Open Studio") }
+                            }
+                            GroupCard {
+                                Heading("Task approvals")
+                                Hint("Navigation and drafting run automatically. Enable Overlay to review sensitive actions over the current app. In a Direct chat, open ⋮ to approve the session for 15 minutes.")
+                                OutlinedButton(onClick={onRequestPermission("Overlay")}) {
+                                    Text(if(state.permissions.any { it.first=="Overlay" && it.second }) "Manage overlay" else "Enable approval pop-ups")
+                                }
                             }
                             GroupHeader(Icons.Filled.Lock,"Phone access  ·  ${state.permissions.count { it.second }} of ${state.permissions.size}")
                             Hint("Grant only what you use. Screen text and tool results may go to your selected provider. Use Show alerts for reminders.")
@@ -168,9 +175,11 @@ fun SettingsScreen(
                             }
                         }
                     }
-                    Spacer(Modifier.height(4.dp))
-                    GroupHeader(Icons.Filled.Info,"App updates")
-                    Updates(state.version)
+                    if (section==0) {
+                        Spacer(Modifier.height(4.dp))
+                        GroupHeader(Icons.Filled.Info,"App updates")
+                        Updates(state.version)
+                    }
                     Spacer(Modifier.height(24.dp))
                 }
             }

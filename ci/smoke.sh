@@ -47,9 +47,19 @@ fi
 adb shell input keyevent 82
 adb shell wm dismiss-keyguard || true
 adb install "$RUNNER_TEMP/old.apk"
+adb shell appops set ai.hermes.bridge.personal SYSTEM_ALERT_WINDOW allow
 adb shell am start -W -n ai.hermes.bridge.personal/ai.hermes.bridge.ComposeHomeActivity
 sleep 5
 adb shell dumpsys package ai.hermes.bridge.personal | grep 'versionCode=9000 '
+adb shell input keyevent KEYCODE_HOME
+for n in {1..20}; do
+  adb shell dumpsys window windows > "$RUNNER_TEMP/windows.txt"
+  if grep -q 'Hermes approval' "$RUNNER_TEMP/windows.txt"; then break; fi
+  sleep 1
+done
+grep -q 'Hermes approval' "$RUNNER_TEMP/windows.txt" || { echo "Review window missing"; adb logcat -d -b crash; exit 1; }
+echo "Verified approval overlay over the Android launcher"
+adb shell am force-stop ai.hermes.bridge.personal
 adb install -r Hermes-Bridge.apk
 adb shell am start -W -n ai.hermes.bridge.personal/ai.hermes.bridge.ComposeHomeActivity
 sleep 5
@@ -85,7 +95,16 @@ def tap(node):
 screen=nodes()
 assert not any(n.get('text') in {'Ready','Pause','Stop','Talk'} for n in screen), 'Unexpected control panel'
 icon=next(n for n in screen if n.get('content-desc')=='Call assistant')
-tap(icon)
+tap(next(n for n in screen if n.get('content-desc')=='More options'))
+time.sleep(1)
+tap(next(n for n in nodes() if n.get('text')=='Approve all'))
+time.sleep(1)
+tap(next(n for n in nodes() if 'End now' in n.get('text','')))
+time.sleep(1)
+screen=nodes()
+assert not any('End now' in n.get('text','') for n in screen)
+print('Verified Approve all and manual session end')
+tap(next(n for n in screen if n.get('content-desc')=='Call assistant'))
 time.sleep(2)
 top=next(x for x in adb('shell','dumpsys','activity','activities').splitlines() if 'topResumedActivity' in x or 'mResumedActivity' in x)
 assert 'ComposeHomeActivity' in top, top

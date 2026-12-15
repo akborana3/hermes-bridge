@@ -59,7 +59,7 @@ internal object PersonalActions {
         val dial = task.kind == PersonalTask.Kind.DIAL ||
             ctx.checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED
         if (wa) {
-            check(ActionGate.appEnabled(ctx,WA)) { "Enable WhatsApp in ⋮ → Studio → App access. No message sent." }
+            check(ActionGate.appEnabled(ctx,WA)) { "Enable Accessibility or allow WhatsApp under Studio → App access. No message sent." }
             check(who.phone.startsWith("+")) { "Use the full WhatsApp number with its country code." }
             check(task.body.length in 1..2500 && task.body.isNotBlank()) { "Use a message of 1–2500 characters." }
         }

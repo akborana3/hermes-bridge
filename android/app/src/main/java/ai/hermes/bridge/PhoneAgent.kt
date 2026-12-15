@@ -277,9 +277,7 @@ object PhoneAgent {
                     val reply = try {
                         ActionGate.checkpoint()
                         ActionGate.activity.value = label
-                        if (BridgeAccessibilityService.trySearch(name,params,userText)) {
-                            JSONObject().put("id",callId).put("ok",true).put("result",JSONObject().put("search",true))
-                        } else if (!ActionGate.authorize(ctx, thread, name, params, false, source = "Direct · ${provider.name}")) {
+                        if (!ActionGate.authorize(ctx, thread, name, params, false, source = "Direct · ${provider.name}")) {
                             emitToolStep(ctx, stepId, name, label, JauntyEvents.STATUS_ERROR, "Not approved")
                             clearHistory(thread)
                             finish(ctx,thread,"Stopped. The action was not approved.")

@@ -6,7 +6,7 @@ apk=Hermes-Bridge.apk
 repo="repos/$GITHUB_REPOSITORY"
 [[ "$(gh api "$repo/commits/main" --jq .sha)" == "$GITHUB_SHA" ]] || { echo "Superseded build"; exit 0; }
 [[ -s SIGNER.sha256 ]]
-notes="Hermes Personal for Android. One-time separate install from 7.x. Keep your old app for its private chats and providers. Future Personal releases require this same certificate. Settings includes verified updates, local suggestions, phone tools, relay pairing and a browser voice inbox. SIM calls still use the phone audio path."
+notes="Update your existing Hermes Personal installation without uninstalling it. Direct chat now recognizes ordinary navigation and draft typing. Enable Settings → Phone → Overlay for in-place reviews. The chat menu offers Approve all for 15 minutes. Protected operations and relay commands keep separate checks. Studio restrictions are optional with Accessibility. App updates live only under Assistant. Includes a new adaptive launcher icon."
 gh release create "$tag" --target "$GITHUB_SHA" --title "Hermes Bridge $tag · Personal" \
   --notes "$notes" --latest "$apk" "$apk.sha256"
 dir="$(mktemp -d)"

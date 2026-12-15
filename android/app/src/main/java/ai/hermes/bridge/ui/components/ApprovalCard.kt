@@ -29,7 +29,9 @@ fun ApprovalCard(
     onDeny: () -> Unit,
     onAllow: () -> Unit,
     modifier: Modifier = Modifier,
+    onSession: (() -> Unit)? = null,
 ) {
+    val grouped=androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -49,6 +51,10 @@ fun ApprovalCard(
         ) {
             Text(command, style = HermesType.mono, color = HermesColor.lime)
         }
+        if(onSession!=null) Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(grouped.value,{grouped.value=it})
+            Text("Approve all · this chat, 15 min",color=HermesColor.ink,style=HermesType.label)
+        }
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
@@ -58,11 +64,11 @@ fun ApprovalCard(
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = HermesColor.mute),
             ) { Text("Deny") }
             Button(
-                onClick = onAllow,
+                onClick = { if(grouped.value && onSession!=null) onSession() else onAllow() },
                 modifier = Modifier.weight(1f),
                 shape = MaterialTheme.shapes.extraLarge,
                 colors = ButtonDefaults.buttonColors(containerColor = HermesColor.accent, contentColor = HermesColor.bg),
-            ) { Text("Allow once") }
+            ) { Text(if(grouped.value) "Approve all" else "Allow once") }
         }
     }
 }

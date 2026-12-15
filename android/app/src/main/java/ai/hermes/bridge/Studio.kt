@@ -49,6 +49,7 @@ fun Studio(thread: String, close: () -> Unit, settings: () -> Unit, draft: (Stri
     var fallback by remember { mutableStateOf(prefs.getString("fallback","").orEmpty()) }
     var backup by remember { mutableStateOf(prefs.getString("fallbackModel","").orEmpty()) }
     var memory by remember { mutableStateOf(prefs.getString("memory:$thread","").orEmpty()) }
+    var restrict by remember { mutableStateOf(prefs.getBoolean("restrictApps",false)) }
     var apps by remember { mutableStateOf(prefs.getStringSet("apps", emptySet()).orEmpty().toSet()) }
     var pkg by remember { mutableStateOf("") }
     var workflows by remember { mutableStateOf(prefs.getStringSet("flows:$thread", emptySet()).orEmpty().toSet()) }
@@ -88,7 +89,12 @@ fun Studio(thread: String, close: () -> Unit, settings: () -> Unit, draft: (Stri
                     OutlinedTextField(memory,{ memory=it.take(3000); prefs.edit().putString("memory:$thread",memory).apply() },Modifier.fillMaxWidth(),minLines=3,label={Text("Preferences and context")})
                     TextButton(onClick={ memory=""; prefs.edit().remove("memory:$thread").apply() }) { Text("Forget notes",color=H.error) }
                 }
-                Section("App access","Allow selected apps for screen reading, launching, search navigation and notifications. Screen content may be shared with your provider. Avoid financial apps.") {
+                Section("App access","Accessibility lets Hermes navigate supported apps. Screen content may go to your provider. Use the optional list to limit access. Notifications always require an app selection.") {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text("Only selected apps",Modifier.weight(1f),color=H.ink)
+                        Switch(restrict,{restrict=it; prefs.edit().putBoolean("restrictApps",it).apply()})
+                    }
+                    Text(if(restrict) "Allowed apps" else "Notification access and apps without Accessibility",color=H.warm,fontSize=13.sp)
                     (Integrations.social.values + listOf("com.android.chrome","com.google.android.youtube") + apps).distinct().forEach { app ->
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Text(app,Modifier.weight(1f),color=H.body,fontSize=13.sp)

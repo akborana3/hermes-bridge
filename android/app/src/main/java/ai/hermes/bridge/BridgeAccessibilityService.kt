@@ -10,6 +10,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal data class GestureTarget(val pkg:String,val window:Int,val rect:Rect,val label:String,val risk:ApprovalPolicy.Risk)
+
 /**
  * Accessibility service: builds the observe() snapshot tree and performs
  * tap/swipe/text/back/home/recents via dispatchGesture + GLOBAL_ACTION_*.
@@ -58,45 +60,82 @@ class BridgeAccessibilityService : AccessibilityService() {
             }
             return false
         }
-        // Only execute semantic search controls. Never infer an arbitrary button from screen text.
-        internal fun trySearch(action: String, p: JSONObject, request: String): Boolean {
-            if (action !in setOf("tap_text","act")) return false
-            val svc = instance ?: return false
-            val root = svc.rootInActiveWindow ?: return false
-            val pkg = root.packageName?.toString() ?: return false
-            if (!ActionGate.appEnabled(svc,pkg) || Prefs.accessibilityPaused(svc) ||
-                PhoneAgent.cancelled || ActionGate.paused.value) return false
-            val type = if (action=="tap_text") "label" else p.optString("type")
-            val value = p.optString("text").trim()
-            val ids = when (type) {
-                "text" -> {
-                    if (value.isBlank() || value.length>100 || !request.contains(value,true)) return false
-                    listOf("search_src_text","search_input","search_edit_text")
+        internal fun inspect(action: String,p: JSONObject): GestureTarget? {
+            val mode = if (action=="tap_text") "label" else if (action=="act") p.optString("type") else return null
+            if (mode !in setOf("tap","text","label")) return null
+            val service = instance ?: error("Enable Accessibility in Settings → Phone")
+            check(!Prefs.accessibilityPaused(service)) { "Accessibility paused" }
+            val root = service.rootInActiveWindow ?: error("No active screen")
+            val pkg = root.packageName?.toString().orEmpty()
+            check(ActionGate.appEnabled(service,pkg)) { "App access unavailable" }
+            val query=p.optString("text")
+            val x=p.optInt("x",-1)
+            val y=p.optInt("y",-1)
+            if(mode=="tap") require(x>=0 && y>=0) { "Missing tap position" }
+            var chosen: AccessibilityNodeInfo? = null
+            var size = Long.MAX_VALUE
+            var count = 0
+            fun visit(n:AccessibilityNodeInfo,depth:Int) {
+                if (++count>NODE_CAP || depth>MAX_DEPTH || n.packageName?.toString()!=pkg) return
+                val bounds=Rect().also { n.getBoundsInScreen(it) }
+                val hit = bounds.contains(x,y)
+                if(n.isPassword) {
+                    check(!(hit || (mode=="text" && n.isFocused))) { "Password fields require manual input" }
+                    return
                 }
-                "label","tap" -> {
-                    if (type=="label" && !value.equals("Search",true)) return false
-                    listOf("menuitem_search","menu_search","action_search","search_button")
+                if (n.isVisibleToUser && !bounds.isEmpty) {
+                    if(mode=="tap" && hit) {
+                        val area=bounds.width().toLong()*bounds.height()
+                        if(area<=size) { size=area; chosen=n }
+                    }
+                    if(mode=="label" && chosen==null && query.isNotBlank()) {
+                        val match=listOf(n.text,n.contentDescription).any {
+                            if(p.optBoolean("exact")) it?.toString()==query else it?.toString()?.contains(query,true)==true
+                        }
+                        if(match && n.className?.toString().orEmpty().contains(p.optString("cls"),true) &&
+                            (!p.has("clickable") || n.isClickable==p.optBoolean("clickable"))) chosen=n
+                    }
                 }
-                else -> return false
+                for(i in 0 until n.childCount) {
+                    if(count>=NODE_CAP || (mode=="label" && chosen!=null)) break
+                    n.getChild(i)?.let { visit(it,depth+1) }
+                }
             }
-            val target = ids.flatMap { root.findAccessibilityNodeInfosByViewId("$pkg:id/$it") }
-                .filter { it.isVisibleToUser && it.isEnabled && !it.isPassword && it.packageName?.toString()==pkg }
-                .singleOrNull() ?: return false
-            if (type=="tap") {
-                val bounds = Rect()
-                target.getBoundsInScreen(bounds)
-                if (!bounds.contains(p.optInt("x",-1),p.optInt("y",-1))) return false
+            if(mode=="text") chosen=service.findFocusedEditable() ?: error("Focus an editable field first")
+            else visit(root,0)
+            val node=chosen
+            if(mode=="label") require(node!=null) { "Text not found" }
+            val parts=mutableListOf<String>()
+            var cursor=node
+            var clickable=false
+            val rect=Rect()
+            node?.getBoundsInScreen(rect)
+            for(level in 0..5) {
+                val item=cursor ?: break
+                check(!item.isPassword && item.packageName?.toString()==pkg) { "Protected field" }
+                parts += item.viewIdResourceName.orEmpty().substringAfterLast('/')
+                parts += item.contentDescription?.toString().orEmpty()
+                parts += item.hintText?.toString().orEmpty()
+                if(!item.isEditable) parts += item.text?.toString().orEmpty()
+                if(item.isClickable || item.isEditable) {
+                    clickable=true
+                    if(!item.isEditable) {
+                        for (i in 0 until minOf(item.childCount,12)) {
+                            val child=item.getChild(i) ?: continue
+                            if(!child.isPassword && !child.isEditable) {
+                                parts += child.text?.toString().orEmpty()
+                                parts += child.contentDescription?.toString().orEmpty()
+                            }
+                        }
+                    }
+                    break
+                }
+                cursor=item.parent
             }
-            if (root.windowId != svc.rootInActiveWindow?.windowId || !target.refresh()) return false
-            if (type=="text") {
-                if (!target.isEditable || !target.isFocused || target.isPassword) return false
-                val args = Bundle()
-                args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value)
-                return target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
-            }
-            return target.isClickable && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            val label=parts.distinct().joinToString(" ").trim()
+            val risk=ApprovalPolicy.gesture(label,node?.isEditable==true,false,clickable)
+            return GestureTarget(pkg,root.windowId,rect,label,risk)
         }
-
         fun foreground(): String? = instance?.rootInActiveWindow?.packageName?.toString()
         fun tools(action: String, p: JSONObject): JSONObject {
             val svc = instance ?: error("accessibility service not connected")
@@ -137,7 +176,7 @@ class BridgeAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event != null && captureEvents && !Prefs.accessibilityPaused(this)) addEvent(JSONObject()
+        if (event != null && !event.isPassword && captureEvents && !Prefs.accessibilityPaused(this)) addEvent(JSONObject()
             .put("time", System.currentTimeMillis()).put("type", event.eventType)
             .put("app", event.packageName?.toString() ?: "").put("text", event.text.joinToString(" ")))
     }
@@ -316,22 +355,24 @@ class BridgeAccessibilityService : AccessibilityService() {
         val stroke = GestureDescription.Builder().addStroke(
             GestureDescription.StrokeDescription(PathFactory.point(x, y), 0, 50)
         ).build()
-        dispatchGesture(stroke, null, null)
+        check(dispatchGesture(stroke,null,null)) { "Android declined the gesture" }
     }
 
     private fun swipe(x: Int, y: Int, x2: Int, y2: Int) {
         val stroke = GestureDescription.Builder().addStroke(
             GestureDescription.StrokeDescription(PathFactory.line(x, y, x2, y2), 0, 300)
         ).build()
-        dispatchGesture(stroke, null, null)
+        check(dispatchGesture(stroke,null,null)) { "Android declined the gesture" }
     }
 
     private fun inputText(text: String) {
         val node = findFocusedEditable() ?: throw IllegalStateException("no focused editable field")
+        check(node.isVisibleToUser && node.isEnabled && !node.isPassword &&
+            ActionGate.appEnabled(this,node.packageName?.toString().orEmpty())) { "Field cannot be edited" }
         val args = Bundle()
         args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
-            Log.w(TAG, "ACTION_SET_TEXT failed")
+            error("The field rejected text input")
         }
     }
 

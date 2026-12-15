@@ -84,11 +84,13 @@ fun ChatScreen(
     onStudio: () -> Unit = {},
     onTalk: () -> Unit = {},
     talking: Boolean = false,
+    sessionThread: String? = null,
+    onApproveSession: (String) -> Unit = onApprove,
     controls: @Composable () -> Unit = {},
 ) {
     Scaffold(containerColor = HermesColor.bg) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            ChatHeader(header, onBack, onOpenProfile, onRename, onClear, onToggleVoice, onOpenToolsHelp, onCall, onStudio, onTalk, talking)
+            ChatHeader(header, onBack, onOpenProfile, onRename, onClear, onToggleVoice, onOpenToolsHelp, onCall, onStudio, onTalk, talking, sessionThread)
             controls()
             val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
             androidx.compose.runtime.LaunchedEffect(messages.lastOrNull()?.id) {
@@ -107,6 +109,8 @@ fun ChatScreen(
                         is ChatMessage.Approval -> ApprovalCard(
                             title = msg.title, detail = msg.detail, command = msg.command,
                             onDeny = { onDeny(msg.id) }, onAllow = { onApprove(msg.id) },
+                            onSession=if (sessionThread!=null && ai.hermes.bridge.ActionGate.canGroup(msg.id.removePrefix("a-")))
+                                ({ onApproveSession(msg.id) }) else null,
                         )
                         is ChatMessage.Note -> SystemNote(msg.text)
                     }
@@ -132,6 +136,7 @@ private fun ChatHeader(
     onStudio: () -> Unit,
     onTalk: () -> Unit,
     talking: Boolean,
+    sessionThread: String?,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Row(
@@ -166,9 +171,21 @@ private fun ChatHeader(
                 val gate = ai.hermes.bridge.ActionGate
                 androidx.compose.material3.DropdownMenuItem(text = { Text("Studio") }, onClick = { menuOpen=false; onStudio() })
                 androidx.compose.material3.DropdownMenuItem(text = { Text(if(talking) "End voice" else "Talk in chat") }, onClick = {menuOpen=false; onTalk()})
+                if (sessionThread!=null) {
+                    val approved=gate.sessionOn(sessionThread)
+                    androidx.compose.material3.DropdownMenuItem(
+                        text={ Column {
+                            Text("Approve all")
+                            Text("This chat · 15 min",style=HermesType.caption,color=HermesColor.mute)
+                        } },
+                        trailingIcon={androidx.compose.material3.Checkbox(approved,null)},
+                        enabled=!gate.paused.value,
+                        onClick={ gate.setSession(sessionThread,!approved); menuOpen=false }
+                    )
+                }
                 if (gate.paused.value || ai.hermes.bridge.PhoneAgent.running) {
                     androidx.compose.material3.DropdownMenuItem(text = { Text(if(gate.paused.value) "Resume" else "Pause") },
-                        onClick = { menuOpen=false; gate.paused.value = !gate.paused.value })
+                        onClick = { menuOpen=false; gate.endSession(); gate.paused.value = !gate.paused.value })
                 }
                 if (ai.hermes.bridge.PhoneAgent.running || ai.hermes.bridge.BridgeRuntime.commandRunning || talking) {
                     androidx.compose.material3.DropdownMenuItem(text = { Text("Stop",color=HermesColor.error) },

@@ -13,6 +13,11 @@ import android.app.Application
 class HermesApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        androidx.core.content.ContextCompat.registerReceiver(this,object:android.content.BroadcastReceiver() {
+            override fun onReceive(ctx:android.content.Context,intent:android.content.Intent) {
+                if(intent.action==android.content.Intent.ACTION_SCREEN_OFF) ActionGate.onLock()
+            }
+        },android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF),androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         CrashReporter.install(this)
         BridgeContextHolder.init(this)
         SpeechOutput.init()

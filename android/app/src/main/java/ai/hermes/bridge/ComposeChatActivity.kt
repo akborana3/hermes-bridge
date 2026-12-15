@@ -74,7 +74,12 @@ class ComposeChatActivity : ComponentActivity() {
                     onStudio = { studio=true },
                     onTalk = { if (talking) endVoice() else beginVoice() },
                     talking = talking,
+                    sessionThread = if (threadId!="relay" || AiProviders.getMode(this)==AiProviders.MODE_DIRECT) threadId else null,
+                    onApproveSession = { id -> resolve(id,true,true) },
                     controls = {
+                        if (ActionGate.sessionOn(threadId)) androidx.compose.material3.TextButton(onClick={ActionGate.endSession(threadId)}) {
+                            androidx.compose.material3.Text("Session approved  ·  End now",color=ai.hermes.bridge.ui.theme.HermesColor.warm)
+                        }
                         if (attachment != null) androidx.compose.material3.TextButton(onClick={attachment = null; attachmentName = ""}) {
                             androidx.compose.material3.Text("Remove · $attachmentName",color=ai.hermes.bridge.ui.theme.HermesColor.warm)
                         }
@@ -155,10 +160,10 @@ class ComposeChatActivity : ComponentActivity() {
         reload()
     }
 
-    private fun resolve(row: String, allow: Boolean) {
+    private fun resolve(row: String, allow: Boolean, session:Boolean=false) {
         val returnToApp = allow && ActionGate.returnToTarget(row.removePrefix("a-"))
         val decision = when {
-            row.startsWith("a-local-") -> ActionGate.decide(Routing.localApproval(row)!!,allow)
+            row.startsWith("a-local-") -> ActionGate.decide(Routing.localApproval(row)!!,allow,session)
             row.startsWith("a-peer-") -> BridgeService.sendApprovalResponse(Routing.remoteApproval(row)!!,allow)
             else -> false
         }
@@ -235,7 +240,7 @@ class ComposeChatActivity : ComponentActivity() {
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
     }
 
-    override fun onDestroy() { try { recognizer?.destroy() } catch (_: Exception) {}; super.onDestroy() }
+    override fun onDestroy() { if (isFinishing) ActionGate.endSession(threadId); try { recognizer?.destroy() } catch (_: Exception) {}; super.onDestroy() }
 
     private fun updateHeader() {
         val t = ChatStore.thread(this, threadId) ?: return
@@ -313,7 +318,7 @@ class ComposeChatActivity : ComponentActivity() {
         messages = out
     }
 
-    override fun onResume() { super.onResume(); ChatState.openThread = threadId; ChatStore.markRead(this, threadId); ChatState.watch(watcher); handler.post(tick); reload() }
+    override fun onResume() { super.onResume(); if (!ActionGate.sessionOn(threadId)) ActionGate.endSession(); ChatState.openThread = threadId; ChatStore.markRead(this, threadId); ChatState.watch(watcher); handler.post(tick); reload() }
     override fun onPause() {
         endVoice()
         super.onPause(); ChatState.openThread = null; ChatState.unwatch(watcher); handler.removeCallbacks(tick)

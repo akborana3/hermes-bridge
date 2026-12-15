@@ -13,7 +13,24 @@ object ActionGate {
     val paused = mutableStateOf(false)
     val activity = mutableStateOf("Ready")
     private val epoch = AtomicLong()
-    private class Decision {
+    private val session=mutableStateOf<ApprovalSession?>(null)
+    private val main=android.os.Handler(android.os.Looper.getMainLooper())
+    private val clear = Runnable { session.value=null }
+    fun endSession(thread:String?=null) {
+        if(thread==null || session.value?.thread==thread) {
+            main.removeCallbacks(clear)
+            session.value=null
+        }
+    }
+    fun sessionOn(thread:String) = session.value?.active(thread,android.os.SystemClock.elapsedRealtime())==true
+    fun setSession(thread:String,enabled:Boolean) {
+        endSession()
+        if(!enabled || paused.value) return
+        session.value=ApprovalSession(thread,android.os.SystemClock.elapsedRealtime()+900000L)
+        main.postDelayed(clear,900000L)
+    }
+    fun canGroup(id:String) = waiting[id]?.group==true
+    private class Decision(val thread:String,val group:Boolean) {
         @Volatile var needsReturn = false
         val latch = CountDownLatch(1)
         @Volatile var allowed = false
@@ -21,13 +38,15 @@ object ActionGate {
     private val waiting = ConcurrentHashMap<String, Decision>()
     fun returnToTarget(id: String) = waiting[id]?.needsReturn == true
     fun pending(id: String) = waiting.containsKey(id)
-    fun decide(id: String, allow: Boolean): Boolean {
+    fun decide(id: String, allow: Boolean, approveSession:Boolean=false): Boolean {
         val request = waiting.remove(id) ?: return false
+        if (allow && approveSession && request.group) setSession(request.thread,true)
         request.allowed = allow
         request.latch.countDown()
         return true
     }
     fun stop() {
+        endSession()
         epoch.incrementAndGet()
         paused.value = true
         waiting.keys.toList().forEach { decide(it, false) }
@@ -48,10 +67,31 @@ object ActionGate {
             PhoneTools.schemas.getJSONObject(it).getJSONObject("function").getString("name")
         }.toSet()
     }
-    fun appEnabled(ctx: Context, pkg: String) = pkg.isNotBlank() && pkg != ctx.packageName &&
-        pkg !in setOf("com.android.settings", "com.android.systemui","com.google.android.permissioncontroller",
-            "com.android.permissioncontroller","com.android.packageinstaller") &&
-        pkg in Vault.prefs(ctx, "controls").getStringSet("apps", emptySet()).orEmpty()
+    fun onLock() {
+        endSession()
+        epoch.incrementAndGet()
+        waiting.keys.toList().forEach { decide(it,false) }
+        if(PhoneAgent.running) PhoneAgent.cancel()
+    }
+    fun appEnabled(ctx:Context,pkg:String,notification:Boolean=false):Boolean {
+        if(ApprovalPolicy.protectedPackage(pkg,ctx.packageName)) return false
+        val prefs=Vault.prefs(ctx,"controls")
+        val listed=pkg in prefs.getStringSet("apps",emptySet()).orEmpty()
+        if(notification || prefs.getBoolean("restrictApps",false)) return listed
+        return listed || (BridgeAccessibilityService.isConnected() && !Prefs.accessibilityPaused(ctx))
+    }
+
+    private data class ScreenCheck(val pkg:String,val gesture:GestureTarget?)
+    private val verified = ThreadLocal<ScreenCheck>()
+    fun verifyDispatch(action:String,p:JSONObject) {
+        if(action !in screen) return
+        val before=verified.get() ?: error("Screen action was not reviewed")
+        verified.remove()
+        check(before.pkg==BridgeAccessibilityService.foreground() &&
+            before.gesture==BridgeAccessibilityService.inspect(action,p)) {
+            "Screen changed. Observe again before continuing."
+        }
+    }
 
     fun checkTarget(ctx: Context, action: String, p: JSONObject) {
         check(!paused.value) { "Paused" }
@@ -68,29 +108,39 @@ object ActionGate {
             }
             else -> return
         }
-        require(appEnabled(ctx, pkg)) { "Enable $pkg in Studio first" }
+        require(appEnabled(ctx, pkg)) { "Check Accessibility or Studio restrictions for $pkg" }
     }
 
-    // One local decision per invocation, independent of the model's or remote peer's id.
+    // Scope approval to a locally identified chat and the on-device target.
     fun authorize(ctx: Context, thread: String, action: String, p: JSONObject,
                   remote: Boolean, seconds: Long = 120, source: String = "Relay"): Boolean {
         val stamp = epoch.get()
         checkTarget(ctx, action, p)
         if (Vault.prefs(ctx,"controls").getBoolean("chatOnly:$thread",false) && action != "ping") return false
         if (action in setOf("ping","speak_stop","mic_stop","screen_record_stop")) return true
-        if (!remote && action in setOf("health","device_info","timer","alarm","open_app","volume","media","torch")) return true
-        if (!remote && action in setOf("observe","find_nodes","current_app","wait")) return true
-        if (!remote && action == "scroll" && p.keys().asSequence().all { it in setOf("direction","durationMs") }
-            && p.optString("direction","down") in setOf("up","down") && p.optLong("durationMs",400) in 100L..1200L) return true
         if (remote && (action == "ai_call" || action in localOnly)) return false
-        if (waiting.isNotEmpty()) return false
+        if (ctx.getSystemService(android.app.KeyguardManager::class.java)?.isDeviceLocked==true) {
+            endSession()
+            return false
+        }
+        verified.remove()
+        val target=if (action in screen) requireNotNull(BridgeAccessibilityService.foreground()) else null
+        val gesture=BridgeAccessibilityService.inspect(action,p)
+        require(gesture==null || gesture.pkg==target) { "Foreground app changed" }
+        if (target!=null) verified.set(ScreenCheck(target,gesture))
+        val kind=if(action=="press_key") p.optString("key") else p.optString("type")
+        val risk=ApprovalPolicy.risk(action,kind,gesture?.risk)
+        if(risk==ApprovalPolicy.Risk.BLOCK) return false
+        if(!ApprovalPolicy.needsReview(risk,remote,sessionOn(thread))) return stamp==epoch.get() && !paused.value
         val id = "local-" + UUID.randomUUID()
-        val d = Decision()
-        waiting[id] = d
+        val d = Decision(thread,!remote && risk==ApprovalPolicy.Risk.REVIEW)
+        synchronized(waiting) {
+            if (waiting.isNotEmpty()) return false
+            waiting[id] = d
+        }
         val preview = JSONObject(p.toString())
         if (preview.has("base64")) preview.put("base64", "(binary, ${preview.optString("base64").length} encoded characters)")
         val detail = preview.toString()
-        val target = if (action in screen) BridgeAccessibilityService.foreground() else null
         try {
             require(detail.length <= 4096) { "Action too large to review" }
             if (paused.value || stamp != epoch.get()) return false
@@ -101,11 +151,17 @@ object ActionGate {
                 "dial" -> "Open the dialer?"
                 "whatsapp_message" -> "Open WhatsApp and send this message?"
                 "whatsapp_draft" -> "Open a WhatsApp draft for manual sending?"
-                else -> "Allow $action once?"
+                "act","tap_text" -> "Allow this screen action?"
+                "sms_send","notify_reply" -> "Send this message?"
+                else -> "Allow ${action.replace('_',' ')}?"
             }
+            val subtitle=source + (target?.let { " · $it" } ?: "")
+            val body=if (!remote && action != "terminal" && (action in localOnly || action == "call"))
+                listOf(p.optString("contact"),p.optString("number"),p.optString("message")).filter { it.isNotBlank() }.joinToString("\n")
+                else listOfNotNull(gesture?.label?.take(120)?.takeIf { it.isNotBlank() },detail).joinToString("\n")
             ChatStore.add(ctx, ChatStore.Message("a-$id",thread,ChatStore.ROLE_APPROVAL,ChatStore.MSG_APPROVAL,
-                title, source + (target?.let { " · $it" } ?: ""), "pending",System.currentTimeMillis(),
-                if (!remote && action != "terminal" && (action in localOnly || action == "call")) listOf(p.optString("contact"),p.optString("number"),p.optString("message")).filter { it.isNotBlank() }.joinToString("\n") else detail))
+                title,subtitle,"pending",System.currentTimeMillis(),body))
+            ReviewPopup.show(ctx,id,thread,title,subtitle,body,d.group)
             ChatState.changed(thread)
             activity.value = "Review · $action"
             if (!d.latch.await(seconds.coerceIn(1L,120L),TimeUnit.SECONDS) || !d.allowed) return false
@@ -117,6 +173,7 @@ object ActionGate {
             return stamp == epoch.get() && !paused.value
         } finally {
             waiting.remove(id)
+            ReviewPopup.dismiss(ctx,id)
             ChatStore.updateMessage(ctx,"a-$id",status = if (d.allowed) "allowed" else if (d.latch.count == 0L) "denied" else "expired")
             ChatState.changed(thread)
             activity.value = "Ready"

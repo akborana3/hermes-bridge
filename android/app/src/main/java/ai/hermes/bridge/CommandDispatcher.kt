@@ -25,6 +25,7 @@ class CommandDispatcher {
         reply.put("id", id)
         try {
             ActionGate.checkTarget(BridgeContextHolder.context!!, action, params)
+            ActionGate.verifyDispatch(action,params)
             val result: JSONObject = when (action) {
                 "agenda" -> JSONObject().put("events",AssistantTools.agenda(BridgeContextHolder.context!!,params.optInt("hours",24)))
                 "calendar_draft","map_search" -> AssistantTools.launch(BridgeContextHolder.context!!,action,params)

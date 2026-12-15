@@ -124,7 +124,8 @@ class ComposeChatActivity : ComponentActivity() {
         if (!direct && attachment != null) { J.toast(this,"Select Direct AI for attachments"); return }
         val local = if (direct && attachment == null) PersonalTask.parse(text) else null
         val chatOnly = Vault.prefs(this,"controls").getBoolean("chatOnly:$threadId",false)
-        if (local != null && chatOnly) { J.toast(this,"Phone tools disabled. Open ⋮ → Studio and turn off Chat only."); return }
+        val native = direct && attachment == null && NativeTask.parse(text)!=null
+        if ((native || local != null) && chatOnly) { J.toast(this,"Phone tools disabled. Open ⋮ → Studio and turn off Chat only."); return }
         if (local != null && !permissionChecked) {
             val needed = mutableListOf<String>()
             if (PersonalTask.number(local.who)==null) needed.add(android.Manifest.permission.READ_CONTACTS)
@@ -136,7 +137,7 @@ class ComposeChatActivity : ComponentActivity() {
                 return
             }
         }
-        if (direct && local == null && (chatOnly || attachment != null || LocalShortcut.parse(text)==null) && !PhoneAgent.hasProvider(this,threadId)) {
+        if (direct && !native && !NativeTask.retry(text) && !NativeTask.greeting(text) && local == null && (chatOnly || attachment != null || LocalShortcut.parse(text)==null) && !PhoneAgent.hasProvider(this,threadId)) {
             J.toast(this,"Select provider and model in Settings"); endVoice(); return
         }
         val body = text.trim()
@@ -279,7 +280,18 @@ class ComposeChatActivity : ComponentActivity() {
 
     private fun reload() {
         updateHeader()
-        val msgs = ChatStore.messages(this, threadId, 300)
+        val rows = ChatStore.messages(this, threadId, 300)
+        // Keep review notes visible but fold all tool rows for one turn together.
+        val msgs = mutableListOf<ChatStore.Message>()
+        var insert = -1
+        for (row in rows) {
+            if (row.role==ChatStore.ROLE_USER || row.role==ChatStore.ROLE_BOT) insert=-1
+            if (row.role==ChatStore.ROLE_TOOL) {
+                if (row.extra=="plan") continue
+                if (insert<0) insert=msgs.size
+                msgs.add(insert++,row)
+            } else msgs.add(row)
+        }
         val out = ArrayList<ChatMessage>()
         var i = 0
         while (i < msgs.size) {
@@ -294,7 +306,7 @@ class ComposeChatActivity : ComponentActivity() {
                         j++
                     }
                     val status = when {
-                        steps.any { it.status == "running" } -> "running"
+                        steps.any { it.status == "running" } -> if(PhoneAgent.running || awaiting) "running" else "error"
                         steps.any { it.status == "error" } -> "error"
                         else -> "done"
                     }

@@ -18,7 +18,7 @@ Work in the owner's checkout of https://github.com/akborana3/hermes-bridge. Use 
 
 1. Run `bash "$bridge" start` for a local background process, or run `bash "$bridge" serve` under the owner's existing service manager. The script binds to 127.0.0.1. A background start alone does not provide restart at boot.
 2. Check `bash "$bridge" status`. Relay online with phone disconnected means the local process works and pairing is still pending.
-3. Use an approved HTTPS reverse proxy with a valid certificate. Forward WebSocket upgrades and the Authorization header on /phone. Forward /inbox/ and /inbox/* to the same backend for optional browser calls. Keep agent endpoints such as /cmd, /phone_messages and /agent_message on loopback. Do not expose the raw port, create a public tunnel or change firewall rules without the owner's authorization.
+3. Use an approved HTTPS reverse proxy with a valid certificate. Forward WebSocket upgrades and the Authorization header on /phone. Remove old /inbox/ routes when upgrading. Phone calls are managed locally in the Android app. Keep agent endpoints such as /cmd, /phone_messages and /agent_message on loopback. Do not expose the raw port, create a public tunnel or change firewall rules without the owner's authorization.
 4. Give the owner the exact `wss://<approved-host>/phone` address. In **Settings → Relay** tap **Save & connect**. Check status again. Run `bash "$bridge" ping` and require “Phone answered ping”. A network connection alone does not prove replies work.
 5. Run `node --test skills/hermes-bridge/scripts/check.test.cjs` to exercise the local API adapter and a fake CLI without inference. Do not send a live SMS, place a call, upload contacts or spend provider credits to test installation.
 

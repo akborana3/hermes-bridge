@@ -39,9 +39,10 @@ Paid AI calls, screenshot, निजी जानकारी पढ़ने, f
 
 - अपने कंप्यूटर के Hermes Agent को [setup prompt](README.md#prompt-to-activate-your-own-hermes-relay) दें। Device token सिर्फ़ अपने host पर private input में डालें। उसे किसी chat या GitHub issue में न लिखें।
 - **Relay** में अपने server का `wss://…/phone` URL डालकर **Save & connect** दबाएँ। Agent से ping जाँच करवाएँ। Chat के जवाबों के लिए listener चलना चाहिए। Relay chat में `/phone help` से उपलब्ध shortcuts दिखते हैं।
-- **Inbox → Create voice link** से एक व्यक्ति को private link भेज सकते हैं। दस मिनट में वह एक request दे सकता है। बोले हुए शब्द पहले उसके browser में draft बनते हैं। AI के सवालों के लिए server पर अलग setup और caller की सहमति चाहिए।
-- **Review in chat** में request पढ़ें। अनजान व्यक्ति की बात पर पैसे, PIN या OTP साझा न करें। Task तभी शुरू होगा जब आप खुद उसे submit करेंगे।
-- **Answer ringing call** से सामान्य SIM call उठाने का अनुरोध जाता है। उस पर बातचीत आपको खुद करनी होगी।
+- **Home → Phone calls → This phone** में SIM, WhatsApp या Telegram चुनें। Direct chat में `Call Aman`, `WhatsApp call Aman` या `Aman ko Telegram par call karo` लिखें। App calls के लिए Accessibility और सही chat का नाम ज़रूरी है।
+- Incoming SIM call उठाने के लिए Answer calls दें। Telegram और WhatsApp के लिए Notification access दें और Studio → App access में app चुनें। Answer तभी दिखेगा जब app सही notification action दे। वरना उसी app में call उठाएँ।
+- Android 13 पर Hermes उसी फ़ोन की call में सीधे अपनी आवाज़ नहीं भेज सकता। पहला फ़ोन speaker पर रखें। दूसरे Android पर Hermes में provider और model चुनें। **Phone calls → Second phone** खोलकर mic दें, भाषा चुनें और परिचय सुनाएँ। सामने वाले की सहमति के बाद ही listening शुरू करें। आवाज़ speech service और शब्द AI provider के पास जा सकते हैं। Call खत्म होने पर **Stop assistant** दबाएँ। Caller का काम chat में देखकर ही submit करें।
+- Telegram में सिर्फ़ draft के लिए `Telegram Team: Hello` लिखें। पुराना draft अलग हो तो Hermes रुकेगा। 429 या 503 के बाद उसी chat में `retry` या `complete my last task` लिखें। अगर पहले action का नतीजा साफ़ नहीं है तो उसे जाँचकर नया निर्देश दें।
 
 ## अगली बार update
 

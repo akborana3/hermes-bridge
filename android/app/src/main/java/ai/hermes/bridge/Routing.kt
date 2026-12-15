@@ -7,6 +7,13 @@ internal object Routing {
         !fallback.isNullOrBlank() && primary != fallback && model.isNotBlank() &&
             (status == null || status == 429 || status in 500..599)
 
+    // Tenths of a second. Never shorten a server-supplied Retry-After.
+    fun delay(status:Int,after:String?):Int? {
+        if(status !in setOf(429,502,503,504)) return null
+        if(after==null) return if(status==429) 20 else 10
+        return after.trim().toIntOrNull()?.takeIf { it in 0..5 }?.coerceAtLeast(1)?.times(10)
+    }
+
     fun localApproval(row: String): String? = row.takeIf { it.startsWith("a-local-") }?.removePrefix("a-")
     fun remoteApproval(row: String): String? = row.takeIf { it.startsWith("a-peer-") }?.removePrefix("a-peer-")
 }

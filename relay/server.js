@@ -307,38 +307,13 @@ function finish(id, status, data) {
   clearTimeout(entry.timer);
   json(entry.res, status, data);
 }
-const inbox = require('./inbox').inbox();
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const isTtsEndpoint = url.pathname === '/tts' || url.pathname === '/tts/status';
   const agentAuth = equal(req.headers.authorization, `Bearer ${AGENT_TOKEN}`);
   // v6: the phone calls /tts with its DEVICE_TOKEN; existing endpoints stay agent-only.
   const ttsAuth = equal(req.headers.authorization, `Bearer ${DEVICE_TOKEN}`);
-  if (url.pathname === '/inbox/' && req.method === 'GET') {
-    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'no-referrer',
-      'Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"});
-    return res.end(inbox.page);
-  }
-  if (url.pathname === '/inbox/new' && req.method === 'POST' && ttsAuth) {
-    if (!phoneOnline()) return json(res,503,{ok:false});
-    return json(res,200,{code:inbox.issue()});
-  }
-  if (url.pathname === '/inbox/ask' && req.method === 'POST') {
-    const data = await readJsonBody(req,res,4096);
-    if (data === null) return;
-    try {
-      const answer = await inbox.ask(data);
-      return answer ? json(res,200,{answer}) : json(res,403,{ok:false});
-    } catch { return json(res,502,{ok:false}); }
-  }
-  if (url.pathname === '/inbox/request' && req.method === 'POST') {
-    const data = await readJsonBody(req,res,4096);
-    if (data === null) return;
-    if (!phoneOnline()) return json(res,503,{ok:false});
-    const push = inbox.take(data.code,data.text);
-    if (!push) return json(res,403,{ok:false});
-    return phone.send(JSON.stringify(push),err=>json(res,err ? 502 : 202,{ok:!err}));
-  }
+  if (url.pathname === '/inbox' || url.pathname.startsWith('/inbox/')) return json(res,410,{ok:false});
   if (req.method === 'POST' && url.pathname.startsWith('/voice/turn/')) {
     try {
       let data = '';

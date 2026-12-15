@@ -1,0 +1,41 @@
+package ai.hermes.bridge
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class NativeTaskTest {
+    @Test fun draftIsLocalAndExact() {
+        val example="open telegram and search testing userbot and agent group and write hello from Hermes app"
+        val task=NativeTask.parse(example)!!
+        assertEquals("telegram_draft",task.action)
+        assertEquals("testing userbot and agent group",task.who)
+        assertEquals("hello from Hermes app",task.draft)
+        assertTrue(MessengerLabels.matches("Group. Testing Userbot and Agent Group, 12 members",task.who,true))
+        assertFalse(MessengerLabels.matches("Testing Userbot and Agent Group 2",task.who,true))
+        assertFalse(MessengerLabels.matches("Somebody else, "+task.who,task.who,false))
+        assertNull(NativeTask.parse("open Telegram and search Alex and send hello"))
+        assertEquals(ApprovalPolicy.Risk.ROUTINE,ApprovalPolicy.risk(task.action))
+    }
+    @Test fun nativeCallRouting() {
+        assertEquals(NativeTask("telegram","Aman"),NativeTask.parse("call Aman on Telegram"))
+        assertEquals(NativeTask("whatsapp","Deep Roommate"),NativeTask.parse("WhatsApp call Deep Roommate"))
+        assertEquals(NativeTask("telegram","Deep"),NativeTask.parse("Deep ko Telegram par call karo"))
+        assertNull(PersonalTask.parse("Call Aman on Telegram"))
+        assertNull(NativeTask.parse("WhatsApp video call Aman"))
+        assertNull(NativeTask.parse("Show Telegram call history"))
+        assertNull(NativeTask.parse("Telegram call Aman and send hi"))
+        assertFalse(NativeTask.voiceControl("Video Call"))
+        assertTrue(NativeTask.voiceControl("Voice call"))
+        assertEquals(ApprovalPolicy.Risk.REVIEW,ApprovalPolicy.risk("telegram_call"))
+    }
+    @Test fun retryDoesNotBecomeAnotherGoal() {
+        for(s in listOf("retry","Complete my last task","phir se","resume previous task")) assertTrue(NativeTask.retry(s))
+        assertFalse(NativeTask.retry("retry calling Aman"))
+        assertTrue(NativeTask.greeting("Hi!"))
+        assertFalse(NativeTask.greeting("hi call Aman"))
+        assertEquals(10,Routing.delay(503,null))
+        assertEquals(20,Routing.delay(429,"2"))
+        assertNull(Routing.delay(429,"50"))
+        assertNull(Routing.delay(403,null))
+    }
+}

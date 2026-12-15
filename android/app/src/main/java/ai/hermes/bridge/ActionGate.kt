@@ -60,7 +60,7 @@ object ActionGate {
     }
     private val screen = setOf("observe","act","tap_text","scroll","find_nodes","press_key","screenshot",
         "long_press","drag","pinch","describe_node","screen_hash","diff_screen","current_app","wait")
-    private val localOnly = setOf("terminal","whatsapp_message","whatsapp_draft","dial","call_contact")
+    private val localOnly = setOf("telegram_draft","telegram_call","whatsapp_call","terminal","whatsapp_message","whatsapp_draft","dial","call_contact")
     private val remoteExtras = setOf("ping","voice_status","notif_action","speak_stop","mic_stop","screen_record_stop")
     private val known by lazy {
         (0 until PhoneTools.schemas.length()).map {
@@ -98,7 +98,8 @@ object ActionGate {
         require(action in known || action in remoteExtras || action in localOnly) { "Unsupported action" }
         val pkg = when {
             action in screen -> BridgeAccessibilityService.foreground() ?: error("No foreground app")
-            action == "whatsapp_message" || action == "whatsapp_draft" -> "com.whatsapp"
+            action == "telegram_call" || action == "telegram_draft" -> "org.telegram.messenger"
+            action in setOf("whatsapp_call","whatsapp_message","whatsapp_draft") -> "com.whatsapp"
             action == "social_draft" -> Integrations.packageFor(p.getString("app"))
             action == "open_app" -> when (val id = p.getString("pkg").lowercase()) {
                 in Integrations.social -> Integrations.packageFor(id)
@@ -148,6 +149,8 @@ object ActionGate {
             val title = when(action) {
                 "ai_call" -> "Start a paid AI call?"
                 "call" -> "Place this phone call?"
+                "whatsapp_call" -> "Start a WhatsApp voice call?"
+                "telegram_call" -> "Start a Telegram voice call?"
                 "dial" -> "Open the dialer?"
                 "whatsapp_message" -> "Open WhatsApp and send this message?"
                 "whatsapp_draft" -> "Open a WhatsApp draft for manual sending?"

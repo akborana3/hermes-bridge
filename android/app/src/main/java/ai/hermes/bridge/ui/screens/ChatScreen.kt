@@ -215,7 +215,7 @@ fun ToolsHelpSheet(modifier: Modifier = Modifier) {
             "open <app>" to "launch",
             "open <app>, search <name>, and call" to "full call flow",
             "open <app>, search <name>, and write \"text\"" to "send message",
-            "screenshot \u00B7 battery \u00B7 current app \u00B7 notifications" to null,
+            "Telegram draft \u00B7 battery \u00B7 current app \u00B7 notifications" to null,
             "scroll \u00B7 tap text \u00B7 type text \u00B7 back/home \u00B7 press enter" to null,
             "send sms to <number> saying <text>" to null,
         ).forEach { (cmd, desc) ->

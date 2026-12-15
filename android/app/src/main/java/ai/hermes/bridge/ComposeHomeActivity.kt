@@ -63,7 +63,7 @@ class ComposeHomeActivity : ComponentActivity() {
     }
 
     private fun openLocalTask(text: String): Boolean {
-        if (AiProviders.getMode(this) != AiProviders.MODE_DIRECT || (PersonalTask.parse(text)==null && LocalShortcut.parse(text)==null)) return false
+        if (AiProviders.getMode(this) != AiProviders.MODE_DIRECT || (NativeTask.parse(text)==null && !NativeTask.retry(text) && PersonalTask.parse(text)==null && LocalShortcut.parse(text)==null)) return false
         draft=""
         startActivity(Intent(this, ComposeChatActivity::class.java).putExtra("local_command",text))
         return true
@@ -101,6 +101,7 @@ class ComposeHomeActivity : ComponentActivity() {
                 HomeScreen(
                     state = state,
                     draft = draft,
+                    onCalls = { startActivity(Intent(this,CallDeskActivity::class.java)) },
                     onDraftChange = { draft = it },
                     onTapFace = { if (listening) { recognizer?.stopListening(); listening = false; state = state.copy(agentState = "IDLE") } else startVoice() },
                     onSend = { text ->

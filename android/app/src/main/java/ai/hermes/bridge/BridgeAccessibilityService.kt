@@ -29,6 +29,7 @@ class BridgeAccessibilityService : AccessibilityService() {
         @Volatile private var instance: BridgeAccessibilityService? = null
 
         fun isConnected(): Boolean = instance != null
+        internal fun messengerService() = instance ?: error("Enable Accessibility under Settings → Phone and retry.")
 
         /** Only the local task runner can request this single reviewed action. Never retry a click. */
         internal fun sendReviewedDraft(name: String, body: String): Boolean {

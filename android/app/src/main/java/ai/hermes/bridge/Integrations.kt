@@ -32,23 +32,6 @@ object Integrations {
         return JSONObject().put("status", "Draft opened. User must choose recipient and send.")
     }
 
-    fun invite(ctx: Context): String {
-        val saved = Prefs.serverUrl(ctx).orEmpty()
-        require(saved.startsWith("wss://") && saved.endsWith("/phone"))
-        val base = saved.replaceFirst("wss://","https://").removeSuffix("/phone")
-        val req = Request.Builder().url("$base/inbox/new")
-            .header("Authorization","Bearer "+Prefs.deviceToken(ctx))
-            .post("{}".toRequestBody("application/json".toMediaType())).build()
-        val client = OkHttpClient.Builder().retryOnConnectionFailure(false).followRedirects(false).build()
-        client.newCall(req).execute().use {
-            check(it.isSuccessful)
-            val code=JSONObject(it.body!!.string()).getString("code")
-            require(code.matches(Regex("[0-9a-f]{64}")))
-            Vault.prefs(ctx,"personal").edit().putString("expected",code).putLong("until",System.currentTimeMillis()+600000).apply()
-            return "$base/inbox/#$code"
-        }
-    }
-
     fun call(ctx: Context, p: JSONObject): JSONObject {
         val base = Prefs.serverUrl(ctx).orEmpty().trim().trimEnd('/').removeSuffix("/phone").replaceFirst("wss://","https://")
         require(base.startsWith("https://")) { "Set an HTTPS calling relay first" }

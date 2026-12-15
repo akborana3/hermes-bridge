@@ -67,10 +67,10 @@ fun TaskCard(
             Spacer(Modifier.width(8.dp))
             Text(
                 text = when (status) {
-                    "running" -> "Running \u00B7 ${steps.size} steps"
-                    "error" -> "Task failed \u00B7 ${steps.size} steps"
-                    else -> "Task complete \u00B7 ${steps.size} steps \u00B7 $durationLabel"
-                },
+                    "running" -> "Running"
+                    "error" -> "Action needs attention"
+                    else -> "Activity"
+                } + " · " + steps.size + (if (steps.size==1) " step" else " steps"),
                 style = HermesType.label,
                 color = HermesColor.ink,
                 modifier = Modifier.weight(1f),

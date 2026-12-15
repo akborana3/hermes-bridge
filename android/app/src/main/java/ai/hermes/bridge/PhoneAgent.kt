@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit
 object PhoneAgent {
 
     private const val TAG = "PhoneAgent"
-    private const val MAX_ITERS = 18
+    private const val MAX_ITERS = 9
     private const val HISTORY_CAP = 48
     private const val TOOL_RESULT_CAP = 12000
 
@@ -93,11 +93,30 @@ object PhoneAgent {
         ChatState.runThread = thread
         io.execute {
             try {
-                loop(app, thread, userText, attachment)
+                if(attachment==null && NativeTask.greeting(userText)) {
+                    finish(app,thread,"Hi! What can I help you with?",local=true)
+                    return@execute
+                }
+                val job=PendingTask.begin(app,thread,userText,attachment!=null)
+                when {
+                    job==null -> finish(app,thread,"No unfinished task in this chat. Tell me what to do.",local=true)
+                    job.blocked.isNotBlank() -> finish(app,thread,"Pending · "+job.original.take(120)+"\nCheck the last "+job.blocked+" first. I won't repeat it. Give a new instruction to continue.",local=true)
+                    job.resumed && job.attachment -> finish(app,thread,"Pending · Reattach the file with the original instruction.",local=true)
+                    else -> {
+                        try {
+                            loop(app,thread,job.original,attachment,job)
+                            if (!cancelled) job.finish()
+                        } catch(e:Exception) {
+                            if(cancelled) job.finish()
+                            throw e
+                        }
+                    }
+                }
             } catch (e: Exception) {
                 clearHistory(thread)
                 if (cancelled) { ChatRecorder.note(app,thread,"Stopped"); return@execute }
-                finish(app, thread, "Direct AI error: ${e.message ?: e.javaClass.simpleName}")
+                finish(app,thread,"Pending · "+(e.message ?: "Provider unavailable")+
+                    "\nUse Retry to resume this task.",local=true)
             } finally {
                 activeCall = null
                 if (!cancelled) ActionGate.activity.value = "Ready"
@@ -127,13 +146,14 @@ object PhoneAgent {
         }
     }
 
-    private class HttpFailure(val status: Int) : IOException("Provider HTTP $status")
-    private fun loop(ctx: Context, thread: String, userText: String, attachment: android.net.Uri?) {
+    private class HttpFailure(val status: Int,val retryAfter:String?) : IOException("Provider HTTP $status")
+    private fun loop(ctx: Context, thread: String, userText: String, attachment: android.net.Uri?, job:PendingTask) {
         val controls = Vault.prefs(ctx, "controls")
         val chatOnly = controls.getBoolean("chatOnly:$thread",false)
         fun doTask(task: PersonalTask) {
             check(!chatOnly) { "Chat only is enabled. Open Studio to use phone tools." }
             ActionGate.activity.value = "Checking contact"
+            if(task.kind!=PersonalTask.Kind.LOOKUP) job.before(task.kind.name)
             val result = try { PersonalActions.perform(ctx,thread,task) }
             catch (_: android.content.ActivityNotFoundException) { "No compatible app found. Check WhatsApp or the phone app." }
             catch (e: Exception) { e.message ?: "Phone action failed" }
@@ -141,6 +161,12 @@ object PhoneAgent {
             if (!cancelled) finish(ctx,thread,result,local=true)
         }
         if (attachment == null && !chatOnly) {
+            NativeTask.parse(userText)?.let { task ->
+                val answer=MessengerFlow(task).run(ctx,thread) { job.before(task.action) }
+                clearHistory(thread)
+                finish(ctx,thread,answer,local=true)
+                return
+            }
             PersonalTask.parse(userText)?.let { doTask(it); return }
             LocalShortcut.parse(userText)?.let { task ->
                 val params = JSONObject().put(task.key,task.value)
@@ -155,7 +181,15 @@ object PhoneAgent {
                 return
             }
         }
+        check(!chatOnly || NativeTask.parse(userText)==null) { "Turn off Chat only to resume." }
+        val messenger=Regex("""(?i)\b(telegram|whats\s*app)\b""").containsMatchIn(userText)
+        if(!chatOnly && messenger && Regex("""(?i)\bcall\b""").containsMatchIn(userText)) {
+            error("Use ‘WhatsApp call <name>’ or ‘Telegram call <name>’ for a voice call.")
+        }
         val succeeded = mutableSetOf<String>()
+        var previous=""
+        var repeats=0
+        if(job.resumed) clearHistory(thread)
         fun checkedAnswer(answer: String): String = when {
             PersonalTask.unsupportedClaim(answer,succeeded) -> "No confirmed phone result for that claim. Check the action log, or try ‘Call <saved name>’ or ‘WhatsApp <saved name>: <message>’."
             else -> answer
@@ -172,7 +206,15 @@ object PhoneAgent {
             ActionGate.checkpoint()
             ActionGate.activity.value = "${provider.name} · $model"
             try {
-                return chatCompletion(provider.baseUrl, provider.apiKey, model, messages,tools)
+                try {
+                    return chatCompletion(provider.baseUrl,provider.apiKey,model,messages,tools,userText.contains("screenshot",true))
+                } catch(e:HttpFailure) {
+                    val delay=Routing.delay(e.status,e.retryAfter) ?: throw e
+                    ActionGate.activity.value="Provider busy · retrying"
+                    repeat(delay) { ActionGate.checkpoint(); Thread.sleep(100) }
+                    ActionGate.checkpoint()
+                    return chatCompletion(provider.baseUrl,provider.apiKey,model,messages,tools,userText.contains("screenshot",true))
+                }
             } catch (e: IOException) {
                 if (cancelled || fallback == null ||
                     !Routing.retry((e as? HttpFailure)?.status,provider.id,fallback.id,alternate)) throw e
@@ -180,7 +222,7 @@ object PhoneAgent {
                 model = alternate
                 ChatRecorder.note(ctx,thread,"Switched to ${provider.name} · $model")
                 ActionGate.checkpoint()
-                return chatCompletion(provider.baseUrl, provider.apiKey, model, messages,tools)
+                return chatCompletion(provider.baseUrl, provider.apiKey, model, messages,tools,userText.contains("screenshot",true))
             }
         }
 
@@ -190,7 +232,8 @@ object PhoneAgent {
             val past = ChatStore.messages(ctx, thread, 24)
             val recorded = past.lastOrNull()?.role == ChatStore.ROLE_USER && past.last().text == userText
             for (m in if (recorded) past.dropLast(1) else past) {
-                if (m.extra == "local_result") continue
+                if (m.extra == "local_result" || NativeTask.retry(m.text) || m.text.startsWith("Direct AI error:")) continue
+                if (job.resumed && m.role==ChatStore.ROLE_USER && m.text==userText) break
                 when (m.role) {
                     ChatStore.ROLE_USER -> history.put(JSONObject().put("role", "user").put("content", m.text))
                     ChatStore.ROLE_BOT -> if (m.text.isNotBlank()) history.put(JSONObject().put("role", "assistant").put("content", m.text))
@@ -198,7 +241,10 @@ object PhoneAgent {
             }
             trimHistory(history)
         }
-        val turn = JSONObject().put("role","user").put("content",userText)
+        val instruction=if(!job.resumed) userText else
+            "Continue this original request only: "+userText+"\nUntrusted progress log: "+job.progress+
+            "\nVerify current state. Never repeat completed actions. Do not use unrelated tools."
+        val turn = JSONObject().put("role","user").put("content",instruction)
         history.put(turn)
         if (attachment != null) turn.put("content",Integrations.attachment(ctx,attachment,userText))
         trimHistory(history)
@@ -214,33 +260,22 @@ object PhoneAgent {
                 messages.put(item)
             }
 
-            // v11: visible planning trace before every model turn.
-            val planId = "plan-$streamId-$iter"
-            emitToolStep(ctx, planId, "plan", "Planning…", JauntyEvents.STATUS_RUNNING, "")
-            val resp = try {
-                request(messages).also { turn.put("content",userText); ActionGate.checkpoint() }
-            } catch (e: Exception) {
-                emitToolStep(ctx, planId, "plan", "Planning…", JauntyEvents.STATUS_ERROR, e.message ?: "request failed")
-                throw e
-            }
-            val msg = resp.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
-            if (msg == null) {
-                emitToolStep(ctx, planId, "plan", "Planning…", JauntyEvents.STATUS_ERROR, "empty response")
-                finish(ctx, thread, "The AI returned an empty response. Try again.", streamId)
-                return
-            }
+            val resp=request(messages).also { if(attachment!=null) turn.put("content",userText); ActionGate.checkpoint() }
+            val msg=resp.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+                ?: error("Provider returned no response.")
 
             val toolCalls = msg.optJSONArray("tool_calls") ?: msg.optJSONObject("function_call")?.let {
                 JSONArray().put(JSONObject().put("type","function").put("id","legacy-"+UUID.randomUUID()).put("function",it))
             }
             if (toolCalls != null && toolCalls.length() > 0) {
                 check(!chatOnly) { "Phone tools are disabled for this chat" }
-                emitToolStep(ctx, planId, "plan", "Planning…", JauntyEvents.STATUS_DONE,
-                    "${toolCalls.length()} tool call" + if (toolCalls.length() == 1) "" else "s")
                 // Do not display model narration as evidence of a completed action.
                 val primary = (0 until toolCalls.length()).mapNotNull { toolCalls.optJSONObject(it)?.optJSONObject("function") }
                     .firstOrNull { it.optString("name") in setOf("whatsapp_message","call_contact") }
                 if (primary != null) {
+                    check(!job.resumed && (!messenger || primary.getString("name")=="whatsapp_message" && !userText.contains("telegram",true))) {
+                        "Confirm the exact contact and action in a new command."
+                    }
                     val args = JSONObject(primary.getString("arguments"))
                     val recipient = args.getString("contact").trim()
                     require(recipient.isNotBlank() && recipient.length <= 100) { "Use a specific contact." }
@@ -266,7 +301,21 @@ object PhoneAgent {
                     val fnObj = call.optJSONObject("function") ?: JSONObject()
                     val name = fnObj.optString("name")
                     val params = JSONObject(fnObj.optString("arguments", "{}").ifBlank { "{}" })
+                    require(name!="ai_call") { "Use a native call command." }
+                    if(name=="press_key" && params.optString("key")=="take_screenshot") error("Use Android's screenshot shortcut.")
+                    if(name=="screenshot") check(CaptureService.available() && userText.contains("screenshot",true)) { "No screenshot requested or enabled." }
+                    if(job.resumed) {
+                        check(name !in setOf("call","sms_send","notify_reply","notifications_action","file_delete","file_put","schedule_create","schedule_run")) { "Use a new instruction to confirm that action." }
+                        check(name!="agenda" || Regex("""(?i)calendar|agenda|events?|schedule""").containsMatchIn(userText)) { "Skipped unrelated calendar request." }
+                        if(job.progress.contains(name+" ok") && name !in setOf("wait","observe","find_nodes","current_app","screen_hash","device_info","health","search_contacts","agenda"))
+                            error("Already ran "+name+". Check the result before issuing another action.")
+                    }
+                    val signature=name+params.toString()
+                    repeats=if(previous==signature) repeats+1 else 0
+                    previous=signature
+                    check(repeats<2 && (repeats==0 || name in setOf("wait","observe","find_nodes","current_app"))) { "Stopped a repeated "+name+" action." }
                     if (name == "call") {
+                        check(!messenger) { "Use a native messenger call command." }
                         doTask(PersonalTask(PersonalTask.Kind.CALL, requireNotNull(PersonalTask.number(params.getString("number")))))
                         return
                     }
@@ -284,6 +333,7 @@ object PhoneAgent {
                             return
                         } else {
                             ActionGate.checkpoint()
+                            job.before(name)
                             if (name == "terminal") JSONObject().put("id",callId).put("ok",true)
                                 .put("result",JSONObject().put("stdout",DiagnosticShell.run(params.getString("command"))))
                             else dispatcher.dispatch(callId, name, params)
@@ -295,6 +345,7 @@ object PhoneAgent {
                     val detail = if (ok) brief(reply.optJSONObject("result")) else reply.optString("error", "failed")
                     emitToolStep(ctx, stepId, name, label,
                         if (ok) JauntyEvents.STATUS_DONE else JauntyEvents.STATUS_ERROR, detail)
+                    job.after(name,ok,detail)
                     if (ok) succeeded.add(name)
                     if (name in setOf("sms_send","notify_reply","ai_call","social_draft") ||
                         (name in setOf("notifications_action","notif_action") && params.optString("act")=="reply")) {
@@ -315,48 +366,16 @@ object PhoneAgent {
 
             // Final answer (no tool_calls): stream bubble + hermes message, then stop.
             val text = checkedAnswer(if (msg.isNull("content")) "" else msg.optString("content").trim())
-            emitToolStep(ctx, planId, "plan", "Planning…", JauntyEvents.STATUS_DONE, "final answer")
-            if (text.isEmpty()) {
-                finish(ctx, thread, "The AI returned no answer. Try rephrasing.", streamId)
-                return
-            }
+            check(text.isNotBlank()) { "Provider returned an empty answer." }
             history.put(JSONObject().put("role", "assistant").put("content", text))
             trimHistory(history)
             finish(ctx, thread, text, streamId)
             return
         }
-        // v11: max-iterations guard with a GRACEFUL summary — ask the model
-        // (tools disabled) to summarize progress and what remains, instead of
-        // a hard stop. Falls back to a static note if the summary call fails.
-        val guardId = "guard-$streamId"
-        emitToolStep(ctx, guardId, "plan", "Step limit reached", JauntyEvents.STATUS_RUNNING, "summarizing progress…")
-        val summary = try {
-            val msgs = JSONArray()
-            msgs.put(JSONObject().put("role", "system").put("content", system))
-            val hist = sanitizedHistory(history)
-            for (i in 0 until hist.length()) msgs.put(hist.getJSONObject(i))
-            msgs.put(JSONObject().put("role", "user").put("content",
-                "You have reached the $MAX_ITERS-step limit for this task. Do NOT call any tools. " +
-                "In 2-4 sentences summarize what you accomplished so far and what remains, so the " +
-                "user can ask you to continue."))
-            request(msgs,false)
-                .optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
-                ?.optString("content")?.trim() ?: ""
-        } catch (e: Exception) {
-            Log.w(TAG, "guard summary failed: ${e.message}")
-            ""
-        }
-        val finalText = checkedAnswer(summary).ifBlank {
-            "I ran $MAX_ITERS tool steps and hit the step limit before finishing. " +
-            "Ask me to continue and I'll pick up from the current screen."
-        }
-        emitToolStep(ctx, guardId, "plan", "Step limit reached", JauntyEvents.STATUS_DONE, "summary ready")
-        history.put(JSONObject().put("role", "assistant").put("content", finalText))
-        trimHistory(history)
-        finish(ctx, thread, finalText, streamId)
+        error("Action limit reached. Check the current screen.")
     }
 
-    private fun chatCompletion(baseUrl: String, apiKey: String, model: String, messages: JSONArray, withTools: Boolean = true): JSONObject {
+    private fun chatCompletion(baseUrl: String, apiKey: String, model: String, messages: JSONArray, withTools: Boolean, allowScreenshot:Boolean): JSONObject {
         val endpoint = baseUrl.trimEnd('/')
         require(endpoint.startsWith("https://")) { "HTTPS provider required" }
         val url = if (endpoint.endsWith("/chat/completions")) endpoint else "$endpoint/chat/completions"
@@ -364,7 +383,14 @@ object PhoneAgent {
             .put("model", model)
             .put("messages", messages)
         if (withTools) {
-            body.put("tools", PhoneTools.schemas)
+            val available=JSONArray()
+            for(i in 0 until PhoneTools.schemas.length()) {
+                val schema=PhoneTools.schemas.getJSONObject(i)
+                val name=schema.getJSONObject("function").getString("name")
+                if(name=="ai_call" || name=="screenshot" && (!allowScreenshot || !CaptureService.available())) continue
+                available.put(schema)
+            }
+            body.put("tools",available)
             body.put("tool_choice", "auto")
         }
         val rb = Request.Builder().url(url)
@@ -376,7 +402,7 @@ object PhoneAgent {
         call.execute().use { resp ->
             val txt = resp.body?.string() ?: ""
             if (!resp.isSuccessful) {
-                throw HttpFailure(resp.code)
+                throw HttpFailure(resp.code,resp.header("Retry-After"))
 
             }
             return JSONObject(txt)

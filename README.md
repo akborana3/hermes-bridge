@@ -2,7 +2,7 @@
 
 [Latest signed APK](https://github.com/akborana3/hermes-bridge/releases/latest) · [Builds](https://github.com/akborana3/hermes-bridge/actions/workflows/android.yml) · [Hermes Agent setup skill](skills/hermes-bridge/SKILL.md) · [हिन्दी में गाइड](QUICKSTART-HI.md)
 
-Turn text or speech into a phone task. **Direct** runs shortcuts on the phone and can use an OpenAI-compatible model for multi-step work. **Relay** pairs the main chat with Hermes Agent on your computer. Open **Settings** to choose a mode. A phone provider, a running desktop agent and a web voice relay are independent choices.
+Turn text or speech into a phone task. **Direct** runs shortcuts on the phone and can use an OpenAI-compatible model for multi-step work. **Relay** pairs the main chat with Hermes Agent on your computer. Open **Settings** to choose a mode. Native phone commands work without a relay.
 
 **Upgrading from 7.x?** Install Personal once alongside the preview. The old preview used a disposable signing key and a different package ID. Keep it installed for its chat history. Android isolates its files and encrypted provider credentials. Configure the providers once in Personal. Future Personal APKs use the same package and signing certificate. Use **Settings → Assistant → App updates → Check update → Download update → Install update**. If Android asks for permission, allow this app as a source and return to Install update. The installer should say Update. Do not uninstall or clear storage.
 
@@ -15,7 +15,7 @@ Turn text or speech into a phone task. **Direct** runs shortcuts on the phone an
 | Check battery, storage or OS version | Try “battery”, “device info” or “terminal uptime” in Direct. Phone → Local terminal lists the exact read-only commands |
 | Check events or find a place | Try “aaj ka schedule” with Calendar permission, or “Maps New Delhi”. A tool-capable model can prepare event drafts for you to save |
 | Get suggestions without asking | Inbox → Proactive suggestions. Allow alerts, Calendar or Call history as needed |
-| Take requests without buying a number | Connect a relay, then Inbox → Create voice link. Share the link privately |
+| Call someone | Home → Phone calls → This phone |
 | Stop a task | Use the active task controls in the chat menu |
 
 Proactive checks run locally at roughly 15-minute intervals, subject to Android scheduling. They look for a calendar event in the next two hours, unread missed calls within the past day and low free storage. The inbox suggests follow-ups. Alerts omit names and message content. The diagnostic terminal runs only listed read-only utilities with fixed arguments and a timeout. Direct can run those diagnostics without an approval card. Relay callers cannot access the terminal.
@@ -41,13 +41,20 @@ bash "$bridge" listen
 
 The listener uses a configured [Hermes CLI](https://hermesagent.com/docs/reference/cli-commands) for regular chat, with separate text-only turns and no desktop terminal toolset. For a reviewed phone action in Relay chat, try `/phone battery`, `/phone timer 60`, `/phone open WhatsApp` or `/phone help`. These shortcuts go directly to the paired phone. Calendar results from `/phone agenda` go through the relay and display in its local timezone. Provider usage may cost money. See the [setup skill](skills/hermes-bridge/SKILL.md) for private networking, operation and diagnostics.
 
-## Incoming calls and the voice inbox
+## Phone calls and spoken replies
 
-Android can request that a ringing SIM call be answered on supported phones with **Answer calls** permission. The person using the phone speaks on that call. [Android restricts live call audio capture](https://developer.android.com/media/platform/sharing-audio-input). This app cannot hold an AI conversation on a normal cellular line.
+1. On the calling phone, select Direct. Open **Home → Phone calls → This phone**. Choose SIM, WhatsApp or Telegram and enter one name. In chat, try `Call Aman`, `WhatsApp call Aman` or `Aman ko Telegram par call karo`. SIM calls use phone permissions. App calls need Accessibility and an exact chat title with an exposed voice call button. If Hermes stops, open the chat manually and retry. Check the app for any final confirmation and connection.
+2. For an incoming call, open the same screen. Android may allow answering a ringing call with **Answer calls**. For WhatsApp and Telegram, enable **Notification access** and select the app in **Studio → App access**. A button appears for a single supported Answer notification. Check the caller in the calling app before answering. If no button appears, answer there. There is no unattended pickup.
+3. [Android limits access to live call audio](https://developer.android.com/media/platform/sharing-audio-input). This APK cannot inject audio into those calls. For an experimental conversation, put phone one on speaker and install Hermes on a second nearby Android. Select an HTTPS chat provider and model on that device. Open **Phone calls → Second phone**, enable the mic, choose Hindi or English and enter a short purpose. Play the introduction and only start listening once the caller agrees. Audio may go to Android's speech service. Text goes to your selected model and may cost money.
+4. Speak in turns. Stop manually when the call ends. Switching away, recognition errors, a stop phrase, ten replies or five minutes also stop the session. Noise, echo cancellation or limited speech services can prevent conversation. Review the caller’s words before submitting a task from the second device. The caller has no phone tools. Clear the text with Discard or close the screen.
 
-For a number-free alternative, forward /inbox/ and its subpaths over HTTPS to the same relay. A connected phone can create one private invitation at a time. A new link invalidates the previous one. The link expires after ten minutes and accepts one request. The caller can speak in English or Hindi in a compatible browser or type. Browser speech recognition may process audio online. The caller checks the draft and presses **Send for review**. The phone keeps the most recent request locally. Open **Inbox → Review in chat**, check the contents, edit and submit if appropriate. No caller receives phone permissions. A relay acceptance does not prove a task was performed.
+Old browser invitations are retired. Redeploy the relay to return HTTP 410 for its former inbox endpoints.
 
-Optional spoken follow-up questions use `INBOX_AI=1`, `VOICE_API` (HTTPS base URL ending in /v1), `VOICE_MODEL` and `VOICE_KEY` in the host's private config. Restart the relay after configuring it. The caller explicitly opts in before sending the current draft to the model. Up to four questions per invitation are supported, with no phone tools. Inference can cost money. The inbox works without these options and needs no Twilio account.
+## Drafts and recovery
+
+In Direct, try `open telegram and search testing userbot and agent group and write hello from Hermes app`. The local action checks the chat title and verifies the draft without sending or replacing different text. If the app exposes no matching controls, open the correct chat and retry. This path needs no model or screenshot.
+
+Transient HTTP 429, 502, 503 and 504 responses may retry the model request once before the configured fallback. Longer server delays leave the task pending if the fallback cannot help. In the same chat, type `retry` or `complete my last task`. One encrypted checkpoint per conversation keeps the latest instruction and progress until a new task, success or clearing the chat. An uncertain external action requires a fresh instruction. Ordinary greetings are local. Activity cards count tools only. A completed step does not establish delivery or task completion.
 
 ## Personal phone tasks
 

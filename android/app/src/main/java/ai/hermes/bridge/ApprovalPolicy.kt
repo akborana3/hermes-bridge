@@ -15,7 +15,7 @@ internal object ApprovalPolicy {
     private val commit = Regex("""\b(send|post|publish|submit|call|dial|reply|share|forward|upload|invite|confirm|accept|join|leave|block|report|save|follow|like|order|done|ok|apply|book|schedule|sendmessage|sendbutton)\b|भेज|कॉल|साझा|पोस्ट""")
     private val normal = setOf("health","device_info","timer","alarm","open_app","volume","media",
         "torch","observe","find_nodes","current_app","wait","map_search","calendar_draft",
-        "social_draft","dial","whatsapp_draft","terminal")
+        "social_draft","telegram_draft","dial","whatsapp_draft","terminal")
     private val independent = setOf("ai_call","file_delete","file_put","schedule_delete","schedule_create",
         "schedule_run","schedule_resume","schedule_pause","sms_list","call_log","notifications",
         "clipboard_read","file_get","screenshot","location")

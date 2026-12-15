@@ -191,7 +191,7 @@ object PhoneTools {
         put(fn("press_key",
             "Press a global/navigation key.",
             obj(JSONObject().put("key", enumProp(
-                listOf("back", "home", "recents", "notifications", "quick_settings", "power", "lock", "take_screenshot", "wake"),
+                listOf("back", "home", "recents", "notifications", "quick_settings", "power", "lock", "wake"),
                 "Key to press")), listOf("key"))))
         put(fn("scroll",
             "Scroll the screen in a direction (default down).",

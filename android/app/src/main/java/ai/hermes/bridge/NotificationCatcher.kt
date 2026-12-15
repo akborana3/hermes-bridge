@@ -18,6 +18,34 @@ class NotificationCatcher : NotificationListenerService() {
 
         fun isConnected(): Boolean = instance != null
 
+        private fun ringing(pkg:String):Pair<String,android.app.PendingIntent>? {
+            val service=instance ?: return null
+            if(pkg !in setOf("org.telegram.messenger","com.whatsapp") ||
+                !ActionGate.appEnabled(service,pkg,notification=true)) return null
+            val candidates=service.activeNotifications.filter {
+                it.packageName==pkg && it.notification.category==android.app.Notification.CATEGORY_CALL
+            }
+            val current=candidates.singleOrNull() ?: return null
+            val action=current.notification.actions?.singleOrNull {
+                it.title?.toString()?.trim()?.lowercase() in setOf("answer","accept","answer call","accept call","जवाब दें","स्वीकार करें","कॉल उठाएँ") &&
+                    it.actionIntent?.creatorPackage==pkg && it.remoteInputs.isNullOrEmpty()
+            } ?: return null
+            return (current.key+"@"+current.postTime) to (action.actionIntent ?: return null)
+        }
+
+        internal fun answerButton(pkg:String):(() -> Boolean)? {
+            val expected=runCatching { ringing(pkg) }.getOrNull() ?: return null
+            return {
+                runCatching {
+                    val svc=requireNotNull(instance)
+                    check(!ActionGate.paused.value && svc.getSystemService(android.app.KeyguardManager::class.java)?.isDeviceLocked!=true)
+                    check(ringing(pkg)==expected)
+                    expected.second.send()
+                    true
+                }.getOrDefault(false)
+            }
+        }
+
         fun list(): JSONObject {
             val svc = instance ?: throw IllegalStateException("notification listener not connected")
             val arr = JSONArray()

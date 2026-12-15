@@ -152,12 +152,12 @@ object ChatRecorder {
     private fun onTool(ctx: Context, o: JSONObject, thread: String = thread()) {
         val id = o.optString(JauntyEvents.KEY_ID); if (id.isBlank()) return
         val tool = o.optString(JauntyEvents.KEY_TOOL)
+        if (tool == "plan") return
         val label = o.optString(JauntyEvents.KEY_LABEL).ifBlank { tool }
         val status = o.optString(JauntyEvents.KEY_STATUS, JauntyEvents.STATUS_RUNNING)
         val detail = o.optString(JauntyEvents.KEY_DETAIL)
         val mid = toolMessages[id]
         if (mid == null) {
-            // planning traces are noise once the answer lands; still shown live
             val m = ChatStore.Message(
                 "t-" + id, thread, ChatStore.ROLE_TOOL, ChatStore.MSG_TOOL,
                 label, detail, status, System.currentTimeMillis(), tool

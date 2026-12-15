@@ -143,7 +143,7 @@ fun SettingsScreen(
                             VoiceSection(state,onToggleSpeakReplies,onToggleStrictVoice)
                             OutlinedButton(onClick=onOpenBotProfile,modifier=Modifier.fillMaxWidth()) { Text("Edit name, face and voice") }
                         }
-                        1 -> Inbox(state,onRequestPermission) { section=3 }
+                        1 -> Inbox(state,onRequestPermission)
                         2 -> {
                             GroupCard {
                                 Heading("App access")
@@ -508,20 +508,14 @@ private fun TerminalPanel() {
 
 @Suppress("DEPRECATION")
 @Composable
-private fun Inbox(state: SettingsUiState, permission: (String)->Unit, relay: ()->Unit) {
+private fun Inbox(state: SettingsUiState, permission: (String)->Unit) {
     val ctx = LocalContext.current
     val prefs = remember { Vault.prefs(ctx,"personal") }
-    val scope = rememberCoroutineScope()
     var enabled by remember { mutableStateOf(prefs.getBoolean("briefs",false)) }
     var brief by remember { mutableStateOf("") }
-    var request by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var invite by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
     LaunchedEffect(enabled) {
         while(true) {
             brief = prefs.getString("brief","").orEmpty()
-            request = prefs.getString("guest","").orEmpty()
             kotlinx.coroutines.delay(1800)
         }
     }
@@ -546,38 +540,8 @@ private fun Inbox(state: SettingsUiState, permission: (String)->Unit, relay: ()-
         }
     }
     GroupCard {
-        Heading("Incoming SIM calls")
-        Hint("Answer a ringing call yourself. Android controls the call audio. Hermes cannot talk to a SIM caller or record them.")
-        if (!AssistantTools.allowed(ctx,android.Manifest.permission.ANSWER_PHONE_CALLS)) {
-            TextButton(onClick={permission("Answer calls")}) { Text("Allow answering calls") }
-        } else OutlinedButton(onClick={
-            note=runCatching {
-                requireNotNull(ctx.getSystemService(android.telecom.TelecomManager::class.java)).acceptRingingCall()
-                "Answer requested. Check your phone app."
-            }.getOrElse { "Use your system call screen on this device." }
-        }) { Text("Answer ringing call") }
-    }
-    GroupCard {
-        Heading("Browser voice inbox")
-        Hint("No phone number needed. Share a private, one-use link valid for 10 minutes. The browser greets the caller and takes their request. Callers can opt into AI follow-ups on configured relays. Speech may use the browser’s online service. Only you can submit a task.")
-        if (state.connection!="CONNECTED") TextButton(onClick=relay) { Text("Connect relay first") }
-        else Button(enabled=!busy,onClick={
-            busy=true
-            scope.launch {
-                invite=withContext(Dispatchers.IO) { runCatching { Integrations.invite(ctx) }.getOrDefault("") }
-                busy=false
-                note=if(invite.isEmpty()) "Check the relay version, URL and connection." else "Private link created. A new link replaces it."
-            }
-        }) { Text(if(busy) "Creating…" else "Create voice link") }
-        if (invite.isNotEmpty()) TextButton(onClick={
-            start(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,invite),"Share privately"))
-        }) { Text("Share link") }
-        Hint(note)
-        if (request.isNotEmpty()) {
-            Heading("Caller request · unverified")
-            Hint(request)
-            TextButton(onClick={start(Intent(ctx,ComposeChatActivity::class.java).putExtra("suggestion",request))}) { Text("Review in chat") }
-            TextButton(onClick={prefs.edit().remove("guest").apply(); request=""}) { Text("Dismiss") }
-        }
+        Heading("Phone calls")
+        Hint("Call a contact or answer a ringing call on this phone. Use a second Android with speakerphone for spoken AI replies.")
+        Button(onClick={start(Intent(ctx,CallDeskActivity::class.java))}) { Text("Open call controls") }
     }
 }

@@ -19,7 +19,7 @@ internal data class PersonalTask(val kind: Kind, val who: String, val body: Stri
                 val body = m.groupValues[2].trim().removeSurrounding("\"").removeSurrounding("“","”")
                 if (who.length in 1..100 && body.isNotBlank()) return PersonalTask(Kind.WHATSAPP,who,body)
             }
-            if (input.contains(Regex("""(?i)\b(?:whats\s*app|video|ai call|voip)\b"""))) return null
+            if (input.contains(Regex("""(?i)\b(?:whats\s*app|telegram|video|ai call|voip)\b"""))) return null
             val s = input.trimEnd('.','!','?')
             val call = Regex("""(?i)^(?:(?:make|place)\s+a\s+)?(call|dial|phone)(?:\s+to)?\s+(.+?)(?:\s+(?:please|now))?$""").matchEntire(s)
             val hindi = Regex("""(?i)^(.+?)\s+ko\s+(?:phone|call)\s+(?:laga|lagao|kar|karo|kijiye)(?:\s+(?:do|de))?$""").matchEntire(s)

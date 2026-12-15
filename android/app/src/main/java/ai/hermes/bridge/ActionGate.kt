@@ -41,6 +41,7 @@ object ActionGate {
     }
     private val screen = setOf("observe","act","tap_text","scroll","find_nodes","press_key","screenshot",
         "long_press","drag","pinch","describe_node","screen_hash","diff_screen","current_app","wait")
+    private val localOnly = setOf("whatsapp_message","whatsapp_draft","dial","call_contact")
     private val remoteExtras = setOf("ping","voice_status","notif_action","speak_stop","mic_stop","screen_record_stop")
     private val known by lazy {
         (0 until PhoneTools.schemas.length()).map {
@@ -54,9 +55,10 @@ object ActionGate {
 
     fun checkTarget(ctx: Context, action: String, p: JSONObject) {
         check(!paused.value) { "Paused" }
-        require(action in known || action in remoteExtras) { "Unsupported action" }
+        require(action in known || action in remoteExtras || action in localOnly) { "Unsupported action" }
         val pkg = when {
             action in screen -> BridgeAccessibilityService.foreground() ?: error("No foreground app")
+            action == "whatsapp_message" || action == "whatsapp_draft" -> "com.whatsapp"
             action == "social_draft" -> Integrations.packageFor(p.getString("app"))
             action == "open_app" -> when (val id = p.getString("pkg")) {
                 "chrome" -> "com.android.chrome"
@@ -77,7 +79,9 @@ object ActionGate {
         if (action in setOf("ping","speak_stop","mic_stop","screen_record_stop")) return true
         if (!remote && action in setOf("health","device_info","timer","alarm","open_app","volume","media","torch")) return true
         if (!remote && action in setOf("observe","find_nodes","current_app","wait")) return true
-        if (remote && action == "ai_call") return false
+        if (!remote && action == "scroll" && p.keys().asSequence().all { it in setOf("direction","durationMs") }
+            && p.optString("direction","down") in setOf("up","down") && p.optLong("durationMs",400) in 100L..1200L) return true
+        if (remote && (action == "ai_call" || action in localOnly)) return false
         if (waiting.isNotEmpty()) return false
         val id = "local-" + UUID.randomUUID()
         val d = Decision()
@@ -90,9 +94,17 @@ object ActionGate {
             require(detail.length <= 4096) { "Action too large to review" }
             if (paused.value || stamp != epoch.get()) return false
             d.needsReturn = target != null
-            val title = if (action == "ai_call") "Start a paid AI call?" else "Allow $action once?"
+            val title = when(action) {
+                "ai_call" -> "Start a paid AI call?"
+                "call" -> "Place this phone call?"
+                "dial" -> "Open the dialer?"
+                "whatsapp_message" -> "Open WhatsApp and send this message?"
+                "whatsapp_draft" -> "Open a WhatsApp draft for manual sending?"
+                else -> "Allow $action once?"
+            }
             ChatStore.add(ctx, ChatStore.Message("a-$id",thread,ChatStore.ROLE_APPROVAL,ChatStore.MSG_APPROVAL,
-                title, source + (target?.let { " · $it" } ?: ""), "pending",System.currentTimeMillis(),detail))
+                title, source + (target?.let { " · $it" } ?: ""), "pending",System.currentTimeMillis(),
+                if (!remote && (action in localOnly || action == "call")) listOf(p.optString("contact"),p.optString("number"),p.optString("message")).filter { it.isNotBlank() }.joinToString("\n") else detail))
             ChatState.changed(thread)
             activity.value = "Review · $action"
             if (!d.latch.await(seconds.coerceIn(1L,120L),TimeUnit.SECONDS) || !d.allowed) return false

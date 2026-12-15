@@ -33,6 +33,11 @@ object PhoneTools {
 
     /** The tools array for POST /chat/completions. */
     val schemas: JSONArray = JSONArray().apply {
+        put(fn("whatsapp_message", "For a user-requested WhatsApp message, use this one task, without opening WhatsApp or searching the screen first. Hermes resolves the contact locally and reviews one draft.",
+            obj(JSONObject().put("contact",prop("string","Exact saved contact name or international number"))
+                .put("message",prop("string","Exact text to send")),listOf("contact","message"))))
+        put(fn("call_contact", "Request a regular phone call to a saved contact or number. The phone resolves the contact and reviews the call locally.",
+            obj(JSONObject().put("contact",prop("string","Saved contact name or number")),listOf("contact"))))
         put(fn("social_draft", "Prepare a text draft for the user to send from WhatsApp, Telegram or Instagram.",
             obj(JSONObject().put("app", enumProp(listOf("whatsapp","telegram","instagram"), "Destination"))
                 .put("text", prop("string", "Draft")), listOf("app","text"))))

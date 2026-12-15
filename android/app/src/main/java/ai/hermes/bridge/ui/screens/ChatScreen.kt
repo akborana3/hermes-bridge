@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -79,11 +80,15 @@ fun ChatScreen(
     onClear: () -> Unit,
     onToggleVoice: () -> Unit,
     onOpenToolsHelp: () -> Unit,
+    onCall: () -> Unit = {},
+    onStudio: () -> Unit = {},
+    onTalk: () -> Unit = {},
+    talking: Boolean = false,
     controls: @Composable () -> Unit = {},
 ) {
     Scaffold(containerColor = HermesColor.bg) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            ChatHeader(header, onBack, onOpenProfile, onRename, onClear, onToggleVoice, onOpenToolsHelp)
+            ChatHeader(header, onBack, onOpenProfile, onRename, onClear, onToggleVoice, onOpenToolsHelp, onCall, onStudio, onTalk, talking)
             controls()
             val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
             androidx.compose.runtime.LaunchedEffect(messages.lastOrNull()?.id) {
@@ -123,6 +128,10 @@ private fun ChatHeader(
     onClear: () -> Unit,
     onToggleVoice: () -> Unit,
     onOpenToolsHelp: () -> Unit,
+    onCall: () -> Unit,
+    onStudio: () -> Unit,
+    onTalk: () -> Unit,
+    talking: Boolean,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Row(
@@ -142,16 +151,30 @@ private fun ChatHeader(
             ShapeFace(shape = header.shape, color = header.color, size = 32.dp)
             Spacer(Modifier.width(10.dp))
             Column {
-                Text(header.name, style = HermesType.bodyMedium, color = HermesColor.ink)
-                Text(header.liveStatus, style = HermesType.caption, color = HermesColor.mute)
+                Text(header.name, maxLines=1, overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = HermesType.bodyMedium, color = HermesColor.ink)
+                Text(header.liveStatus, maxLines=1, overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = HermesType.caption, color = HermesColor.mute)
             }
+        }
+        IconButton(onClick = onCall) {
+            Icon(Icons.Filled.Call, contentDescription = "Call assistant", tint = HermesColor.ink)
         }
         Box {
             IconButton(onClick = { menuOpen = true }, modifier = Modifier.semantics { contentDescription = "More options" }) {
                 Icon(Icons.Filled.MoreVert, contentDescription = null, tint = HermesColor.mute)
             }
             androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                androidx.compose.material3.DropdownMenuItem(text = { Text("Tools help") }, onClick = { menuOpen = false; onOpenToolsHelp() })
+                val gate = ai.hermes.bridge.ActionGate
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Studio") }, onClick = { menuOpen=false; onStudio() })
+                androidx.compose.material3.DropdownMenuItem(text = { Text(if(talking) "End voice" else "Talk in chat") }, onClick = {menuOpen=false; onTalk()})
+                if (gate.paused.value || ai.hermes.bridge.PhoneAgent.running) {
+                    androidx.compose.material3.DropdownMenuItem(text = { Text(if(gate.paused.value) "Resume" else "Pause") },
+                        onClick = { menuOpen=false; gate.paused.value = !gate.paused.value })
+                }
+                if (ai.hermes.bridge.PhoneAgent.running || ai.hermes.bridge.BridgeRuntime.commandRunning || talking) {
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Stop",color=HermesColor.error) },
+                        onClick = { menuOpen=false; if(talking) onTalk(); gate.stop() })
+                }
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Settings") }, onClick = { menuOpen = false; onOpenToolsHelp() })
                 androidx.compose.material3.DropdownMenuItem(text = { Text("Rename") }, onClick = { menuOpen = false; onRename() })
                 androidx.compose.material3.DropdownMenuItem(text = { Text("Toggle voice") }, onClick = { menuOpen = false; onToggleVoice() })
                 androidx.compose.material3.DropdownMenuItem(text = { Text("Clear chat") }, onClick = { menuOpen = false; onClear() })

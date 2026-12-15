@@ -231,7 +231,7 @@ class ComposeSettingsActivity : ComponentActivity() {
                 "Overlay" to Settings.canDrawOverlays(this),
                 "Microphone" to (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED),
             ),
-            version = "7.0",
+            version = "7.1",
             connectionDetail = buildString {
                 append("Relay: ").append(Prefs.connState(this@ComposeSettingsActivity))
                 if (BridgeService.isRunning) append(" · service running") else append(" · service stopped")

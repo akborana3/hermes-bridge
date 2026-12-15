@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ "$GITHUB_REF" == refs/heads/main ]]
-tag="v7.0-preview.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
-apk=Hermes-Bridge-7.0-preview.apk
+tag="v7.1-preview.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+apk=Hermes-Bridge-7.1-preview.apk
 repo="repos/$GITHUB_REPOSITORY"
 [[ "$(gh api "$repo/commits/main" --jq .sha)" == "$GITHUB_SHA" ]] || { echo "Superseded build"; exit 0; }
-notes="Separate Android preview (ai.hermes.bridge.preview). Your original installation is independent. This build may use a fresh signing certificate, so future previews can require removing the old preview and losing its local data. Direct AI supports your HTTPS provider, voice turns, Studio controls, and image or short PDF input. Optional AI phone calls require a configured voice relay and cost money. See README for data sharing and setup."
-gh release create "$tag" --target "$GITHUB_SHA" --title "Hermes Bridge 7.0 · Preview $GITHUB_RUN_NUMBER" \
+notes="Separate Android preview (ai.hermes.bridge.preview71). Your original installation is independent. This build may use a fresh signing certificate, so future previews can require removing the old preview and losing its local data. Direct AI can now resolve contact calls and WhatsApp messages locally. Review the number and text once. Hermes taps Send only if the WhatsApp chat and draft match. The chat header phone icon returns to the voice home page. Open Studio under the menu. Optional AI phone calls require a configured voice relay and cost money. See README for data sharing and setup."
+gh release create "$tag" --target "$GITHUB_SHA" --title "Hermes Bridge 7.1 · Preview $GITHUB_RUN_NUMBER" \
   --notes "$notes" --latest "$apk" "$apk.sha256"
 dir="$(mktemp -d)"
 for i in 1 2 3; do

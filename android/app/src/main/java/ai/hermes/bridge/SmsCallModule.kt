@@ -105,12 +105,11 @@ object CallModule {
         if (ctx.checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
             throw SecurityException("missing permission: CALL_PHONE")
         }
-        val number = params.optString("number")
-        if (number.isBlank()) throw IllegalArgumentException("number is required")
-        val intent = Intent(Intent.ACTION_CALL, Uri.parse("tel:$number")).apply {
+        val number = requireNotNull(PersonalTask.number(params.optString("number"))) { "Use a regular phone number" }
+        val intent = Intent(Intent.ACTION_CALL, Uri.fromParts("tel",number,null)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         ctx.startActivity(intent)
-        return JSONObject().put("placed", true).put("number", number)
+        return JSONObject().put("requested", true).put("number", number)
     }
 }

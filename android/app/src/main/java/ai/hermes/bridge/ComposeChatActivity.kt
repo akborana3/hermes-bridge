@@ -39,6 +39,11 @@ class ComposeChatActivity : ComponentActivity() {
         window.statusBarColor = J.bg
         window.navigationBarColor = J.bg
         if (intent.getBooleanExtra("attach",false) && b == null) pickFile()
+        if (b == null) intent.getStringExtra("local_command")?.let { task ->
+            intent.removeExtra("local_command")
+            draft=task
+            handler.post { if (!isFinishing && !isDestroyed) submit(task) }
+        }
         reload()
         setContent {
             HermesTheme {
@@ -60,9 +65,15 @@ class ComposeChatActivity : ComponentActivity() {
                     startActivity(Intent(this, ComposeSettingsActivity::class.java))
                 }, { draft = it; studio = false })
                 ChatScreen(
+                    onCall = {
+                        endVoice()
+                        startActivity(Intent(this,ComposeHomeActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+                    },
+                    onStudio = { studio=true },
+                    onTalk = { if (talking) endVoice() else beginVoice() },
+                    talking = talking,
                     controls = {
-                        ControlStrip(talking, { if (talking) endVoice() else beginVoice() }, { studio = true },
-                            { endVoice(); ActionGate.stop(); awaiting = false })
                         if (attachment != null) androidx.compose.material3.TextButton(onClick={attachment = null; attachmentName = ""}) {
                             androidx.compose.material3.Text("Remove · $attachmentName",color=ai.hermes.bridge.ui.theme.HermesColor.warm)
                         }
@@ -90,6 +101,7 @@ class ComposeChatActivity : ComponentActivity() {
         }
     }
 
+    private var deferredTask: String? = null
     private var attachment by mutableStateOf<android.net.Uri?>(null)
     private var attachmentName by mutableStateOf("")
     private var talking by mutableStateOf(false)
@@ -99,12 +111,26 @@ class ComposeChatActivity : ComponentActivity() {
             .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("image/*","application/pdf")),42)
     }
 
-    private fun submit(text: String) {
+    private fun submit(text: String, permissionChecked: Boolean = false) {
         if (text.isBlank()) return
         if (PhoneAgent.running || ActionGate.paused.value) { J.toast(this,"Busy or paused"); endVoice(); return }
         val direct = threadId != "relay" || AiProviders.getMode(this) == AiProviders.MODE_DIRECT
         if (!direct && attachment != null) { J.toast(this,"Select Direct AI for attachments"); return }
-        if (direct && !PhoneAgent.hasProvider(this,threadId)) {
+        val local = if (direct && attachment == null) PersonalTask.parse(text) else null
+        val chatOnly = Vault.prefs(this,"controls").getBoolean("chatOnly:$threadId",false)
+        if (local != null && chatOnly) { J.toast(this,"Phone tools disabled. Open ⋮ → Studio and turn off Chat only."); return }
+        if (local != null && !permissionChecked) {
+            val needed = mutableListOf<String>()
+            if (PersonalTask.number(local.who)==null) needed.add(android.Manifest.permission.READ_CONTACTS)
+            if (local.kind == PersonalTask.Kind.CALL) needed.add(android.Manifest.permission.CALL_PHONE)
+            val missing = needed.filter { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+            if (missing.isNotEmpty()) {
+                deferredTask = text
+                requestPermissions(missing.toTypedArray(), 15)
+                return
+            }
+        }
+        if (direct && local == null && !PhoneAgent.hasProvider(this,threadId)) {
             J.toast(this,"Select provider and model in Settings"); endVoice(); return
         }
         val body = text.trim()
@@ -173,6 +199,12 @@ class ComposeChatActivity : ComponentActivity() {
     }
     override fun onRequestPermissionsResult(code:Int, p:Array<String>, g:IntArray) {
         super.onRequestPermissionsResult(code,p,g)
+        if (code==15) {
+            val task = deferredTask
+            deferredTask = null
+            if (task != null) submit(task,permissionChecked=true)
+            return
+        }
         if (g.firstOrNull()==android.content.pm.PackageManager.PERMISSION_GRANTED) {
             if(code==13) beginVoice() else if(code==12) startVoice()
         }
@@ -220,6 +252,9 @@ class ComposeChatActivity : ComponentActivity() {
             shape = t.shape,
             color = androidx.compose.ui.graphics.Color(CharacterFace.parseColor(t.color)),
             liveStatus = when {
+                ActionGate.paused.value -> "Paused · ⋮ to resume"
+                talking -> "Voice active"
+                Vault.prefs(this,"controls").getBoolean("chatOnly:$threadId",false) -> "Chat only · tools off"
                 working -> {
                     val latest = ChatStore.messages(this, threadId, 20).lastOrNull { it.role == ChatStore.ROLE_TOOL }
                     when {
@@ -229,7 +264,7 @@ class ComposeChatActivity : ComponentActivity() {
                         else -> "Working…"
                     }
                 }
-                threadId != "relay" || AiProviders.getMode(this) == AiProviders.MODE_DIRECT -> if (!PhoneAgent.hasProvider(this,threadId)) "No model" else "Direct AI"
+                threadId != "relay" || AiProviders.getMode(this) == AiProviders.MODE_DIRECT -> if (!PhoneAgent.hasProvider(this,threadId)) "Local tools" else "Direct AI · Agent"
                 connected -> "Online"
                 else -> "Offline"
             },

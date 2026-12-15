@@ -46,16 +46,16 @@ if ! adb shell getprop sys.boot_completed | grep -q 1; then
 fi
 adb shell input keyevent 82
 adb shell wm dismiss-keyguard || true
-adb install Hermes-Bridge-7.0-preview.apk
-adb shell am start -W -n ai.hermes.bridge.preview/ai.hermes.bridge.ComposeHomeActivity
+adb install Hermes-Bridge-7.1-preview.apk
+adb shell am start -W -n ai.hermes.bridge.preview71/ai.hermes.bridge.ComposeHomeActivity
 sleep 5
-adb shell pidof ai.hermes.bridge.preview || { adb logcat -d -b crash; exit 1; }
+adb shell pidof ai.hermes.bridge.preview71 || { adb logcat -d -b crash; exit 1; }
 adb shell uiautomator dump /sdcard/start.xml
 adb exec-out cat /sdcard/start.xml > "$RUNNER_TEMP/start.xml"
 python3 - "$RUNNER_TEMP/start.xml" <<'PY'
 import sys,re,subprocess,xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1])
-nodes=[el for el in root.iter('node') if el.get("package")=="ai.hermes.bridge.preview"]
+nodes=[el for el in root.iter('node') if el.get("package")=="ai.hermes.bridge.preview71"]
 assert nodes, "No active preview window"
 print("Android 13 launched the signed preview")
 for el in nodes:
@@ -65,5 +65,24 @@ for el in nodes:
         break
 PY
 sleep 3
-adb shell pidof ai.hermes.bridge.preview || { adb logcat -d -b crash; exit 1; }
+adb shell pidof ai.hermes.bridge.preview71 || { adb logcat -d -b crash; exit 1; }
 adb shell dumpsys activity activities | grep -m1 'mResumedActivity\|topResumedActivity' || true
+python3 - <<'PY'
+import subprocess, re, time, xml.etree.ElementTree as ET
+def adb(*args):
+    return subprocess.check_output(['adb',*args],text=True)
+def nodes():
+    adb('shell','uiautomator','dump','/sdcard/hermes.xml')
+    return list(ET.fromstring(adb('exec-out','cat','/sdcard/hermes.xml')).iter('node'))
+def tap(node):
+    a,b,c,d=map(int,re.findall(r'\d+',node.attrib['bounds']))
+    adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
+screen=nodes()
+assert not any(n.get('text') in {'Ready','Pause','Stop','Talk'} for n in screen), 'Unexpected control panel'
+icon=next(n for n in screen if n.get('content-desc')=='Call assistant')
+tap(icon)
+time.sleep(2)
+top=next(x for x in adb('shell','dumpsys','activity','activities').splitlines() if 'topResumedActivity' in x or 'mResumedActivity' in x)
+assert 'ComposeHomeActivity' in top, top
+print('Chat controls removed and phone icon returned to the voice home screen')
+PY

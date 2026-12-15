@@ -11,11 +11,11 @@ android {
         applicationId = "ai.hermes.bridge"
         minSdk = 26
         targetSdk = 34
-        versionCode = 33
-        versionName = "7.0"
+        versionCode = 34
+        versionName = "7.1"
         if (project.hasProperty("preview")) {
-            applicationId = "ai.hermes.bridge.preview"
-            manifestPlaceholders["appTitle"] = "Hermes Preview"
+            applicationId = "ai.hermes.bridge.preview71"
+            manifestPlaceholders["appTitle"] = "Hermes 7.1"
         } else manifestPlaceholders["appTitle"] = "@string/app_name"
     }
 

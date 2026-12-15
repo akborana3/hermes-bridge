@@ -18,24 +18,6 @@ import androidx.compose.ui.window.DialogProperties
 import ai.hermes.bridge.ui.theme.HermesColor as H
 
 @Composable
-fun ControlStrip(talking: Boolean, voice: () -> Unit, studio: () -> Unit, stop: () -> Unit) {
-    val paused = ActionGate.paused.value
-    Column(Modifier.fillMaxWidth().padding(horizontal=14.dp).background(
-        Brush.horizontalGradient(listOf(Color(0xFF202C3F),H.surfaceContainer)), RoundedCornerShape(18.dp)).padding(horizontal=14.dp,vertical=5.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).background(if(paused) H.accent2 else H.lime, RoundedCornerShape(5.dp)))
-            Text(if(paused) "Paused" else ActionGate.activity.value,Modifier.padding(8.dp).weight(1f),color=H.ink, maxLines=1,fontSize=13.sp)
-            Text("STUDIO  ↗", Modifier.clickable(onClick=studio).padding(10.dp),color=H.warm,fontWeight=FontWeight.Bold,fontSize=12.sp)
-        }
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-            TextButton(onClick=voice) { Text(if(talking) "End voice" else "Talk",color=H.lime) }
-            TextButton(onClick={ ActionGate.paused.value = !paused }) { Text(if(paused) "Resume" else "Pause",color=H.body) }
-            TextButton(onClick=stop) { Text("Stop",color=H.error) }
-        }
-    }
-}
-
-@Composable
 private fun Section(title: String, description: String, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().background(H.surfaceContainer,RoundedCornerShape(20.dp)).padding(16.dp),
         verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -106,7 +88,7 @@ fun Studio(thread: String, close: () -> Unit, settings: () -> Unit, draft: (Stri
                     OutlinedTextField(memory,{ memory=it.take(3000); prefs.edit().putString("memory:$thread",memory).apply() },Modifier.fillMaxWidth(),minLines=3,label={Text("Preferences and context")})
                     TextButton(onClick={ memory=""; prefs.edit().remove("memory:$thread").apply() }) { Text("Forget notes",color=H.error) }
                 }
-                Section("App access","Allow selected apps for screen reading, launching and notifications. Screen content may be shared with your provider. Avoid financial apps.") {
+                Section("App access","Allow selected apps for screen reading, launching, search navigation and notifications. Screen content may be shared with your provider. Avoid financial apps.") {
                     (Integrations.social.values + listOf("com.android.chrome","com.google.android.youtube") + apps).distinct().forEach { app ->
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Text(app,Modifier.weight(1f),color=H.body,fontSize=13.sp)
@@ -129,7 +111,7 @@ fun Studio(thread: String, close: () -> Unit, settings: () -> Unit, draft: (Stri
                         }
                     }
                 }
-                Section("Social drafts","Open the target app to finish sharing. Text support depends on the installed app.") {
+                Section("Social drafts","Try “WhatsApp Alex: Hello” in chat for a single review before switching. Drafts below are manual.") {
                     Integrations.social.keys.forEach { app ->
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Text(app.replaceFirstChar { it.uppercase() },Modifier.weight(1f),color=H.ink)

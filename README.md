@@ -1,14 +1,23 @@
-# Hermes Bridge 7.0 · Android preview
+# Hermes Bridge 7.1 · Android preview
 
 [Get the latest signed APK](https://github.com/akborana3/hermes-bridge/releases/latest) · [Builds](https://github.com/akborana3/hermes-bridge/actions/workflows/android.yml)
 
-Hermes connects an Android phone to an OpenAI-compatible chat model. The preview installs as **Hermes Preview** (`ai.hermes.bridge.preview`, Android 8+). It has its own settings, permissions and chat history. Keep your original app installed if you need its data.
+Hermes connects an Android phone to an OpenAI-compatible chat model. The preview installs as **Hermes 7.1** (`ai.hermes.bridge.preview71`, Android 8+). It has its own settings, permissions and chat history. Keep your original app installed if you need its data.
+
+## Personal phone tasks
+
+Open the chat menu **⋮ → Studio** and leave **Chat only** off. The phone icon beside the profile goes back to the main voice page. Voice sessions, Studio, and active task controls live in the menu. Direct mode can run the following patterns locally even without a tool-capable provider.
+
+- **Call Alex** or **Alex ko call laga** resolves the name in Android contacts. Review the number once. With phone permission Android receives a call request. Without it the dialer opens for manual confirmation. Connection is never inferred.
+- **Find Alex's number** checks saved contacts. If several numbers match, use the full name or international number.
+- **WhatsApp Alex: hello** or **Open WhatsApp search Alex number and message him hello** uses the official [click-to-chat link](https://faq.whatsapp.com/5913398998672934/) after one review. Enable WhatsApp under Studio → App access. Grant Contacts and enable Hermes 7.1 Accessibility for automatic sending. Hermes attempts exactly one Send click for a unique saved name only when WhatsApp exposes a matching title, composer and send control. If those checks fail, inspect the conversation in WhatsApp and send manually if necessary. A click does not confirm delivery. Unsaved numbers and partial names use manual sending.
+- Direct mode can navigate recognized search controls in allowed apps and scroll vertically without repeated review. Unrecognized taps and other sensitive actions still require confirmation. Relay commands use a separate policy.
 
 ## First chat
 
 1. Open Settings, choose **Direct**, add a provider and enter its HTTPS base URL and key. For example, an endpoint ending in `/v1` must serve `/chat/completions` beneath it. Select or type a model ID. Use a model with tool calling for phone tasks. For text-only endpoints, turn on **Chat only** in Studio to omit the tool schema and block actions.
 2. Open a chat and try “Set a timer for five minutes.” Open **Studio** for provider selection, per-chat notes, saved workflows and allowed apps. Tap a workflow to review the instructions, then send to run. A bot's profile model overrides the global model. Clear the field and save to follow the global model.
-3. Tap **Talk** in a direct chat for consecutive speech recognition and spoken replies. Android handles one turn at a time. Leaving the chat ends the session. The ordinary microphone button transcribes a draft.
+3. Tap **⋮ → Talk in chat** in a direct chat for consecutive speech recognition and spoken replies. Android handles one turn at a time. Leaving the chat ends the session. The ordinary microphone button transcribes a draft.
 4. Attach an image or a PDF of up to six pages. A vision-capable model receives JPEG frames. Protected or non-seekable PDFs may need to be saved locally first. The local history retains the prompt and response. Reattach the file for another visual inspection.
 
 Direct uses the phone's provider configuration. The default Hermes chat can also use Relay mode, where the server agent receives text and must be running. Custom bots use Direct. Switching to a fallback provider is optional. If enabled, a network error, 429 or 5xx can send the request including attachments, notes and recent tool output to that provider. Both providers can charge for a request.

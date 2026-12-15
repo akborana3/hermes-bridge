@@ -62,7 +62,15 @@ class ComposeHomeActivity : ComponentActivity() {
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
     }
 
+    private fun openLocalTask(text: String): Boolean {
+        if (AiProviders.getMode(this) != AiProviders.MODE_DIRECT || PersonalTask.parse(text)==null) return false
+        draft=""
+        startActivity(Intent(this, ComposeChatActivity::class.java).putExtra("local_command",text))
+        return true
+    }
+
     private fun sendVoice(text: String) {
+        if (openLocalTask(text)) return
         ChatRecorder.user(this, "relay", text)
         if (AiProviders.getMode(this) == AiProviders.MODE_DIRECT) PhoneAgent.runFor("relay", text, this)
         else if (!BridgeService.sendPhoneMessage(text)) ChatRecorder.note(this, "relay", "Relay not connected.")
@@ -96,7 +104,7 @@ class ComposeHomeActivity : ComponentActivity() {
                     onDraftChange = { draft = it },
                     onTapFace = { if (listening) { recognizer?.stopListening(); listening = false; state = state.copy(agentState = "IDLE") } else startVoice() },
                     onSend = { text ->
-                        if (text.isNotBlank()) {
+                        if (text.isNotBlank() && !openLocalTask(text)) {
                             draft = ""
                             ChatRecorder.user(this, "relay", text.trim())
                             if (AiProviders.getMode(this) == AiProviders.MODE_DIRECT) {

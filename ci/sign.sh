@@ -2,7 +2,7 @@
 set -euo pipefail
 tools="$ANDROID_HOME/build-tools/34.0.0"
 unsigned=android/app/build/outputs/apk/release/app-release-unsigned.apk
-apk=Hermes-Bridge-7.0-preview.apk
+apk=Hermes-Bridge-7.1-preview.apk
 key="$RUNNER_TEMP/preview.jks"
 trap 'rm -f "$key"' EXIT
 if [[ -n "${PREVIEW_KEYSTORE_BASE64:-}" ]]; then
@@ -20,6 +20,6 @@ fi
 "$tools/apksigner" verify --verbose --print-certs "$apk"
 "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-info"
 head -1 "$RUNNER_TEMP/apk-info"
-grep -q "^package: name='ai.hermes.bridge.preview'" "$RUNNER_TEMP/apk-info"
+grep -q "^package: name='ai.hermes.bridge.preview71'" "$RUNNER_TEMP/apk-info"
 grep -q "^launchable-activity: name='ai.hermes.bridge.ComposeHomeActivity'" "$RUNNER_TEMP/apk-info"
 sha256sum "$apk" | tee "$apk.sha256"

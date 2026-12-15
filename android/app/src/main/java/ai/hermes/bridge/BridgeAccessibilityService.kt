@@ -27,6 +27,76 @@ class BridgeAccessibilityService : AccessibilityService() {
         @Volatile private var instance: BridgeAccessibilityService? = null
 
         fun isConnected(): Boolean = instance != null
+
+        /** Only the local task runner can request this single reviewed action. Never retry a click. */
+        internal fun sendReviewedDraft(name: String, body: String): Boolean {
+            val svc = instance ?: return false
+            val pkg = "com.whatsapp"
+            val end = android.os.SystemClock.elapsedRealtime() + 7500L
+            var entered = false
+            while (android.os.SystemClock.elapsedRealtime() < end) {
+                Thread.sleep(160)
+                if (PhoneAgent.cancelled || ActionGate.paused.value || instance !== svc ||
+                    Prefs.accessibilityPaused(svc) || !ActionGate.appEnabled(svc,pkg)) return false
+                val root = svc.rootInActiveWindow ?: continue
+                if (root.packageName?.toString() != pkg) {
+                    if (entered) return false
+                    continue
+                }
+                entered = true
+                fun view(id: String) = root.findAccessibilityNodeInfosByViewId("$pkg:id/$id")
+                    .filter { it.isVisibleToUser && it.packageName?.toString()==pkg }.singleOrNull()
+                val header = view("conversation_contact_name") ?: continue
+                val entry = view("entry") ?: continue
+                val send = view("send") ?: continue
+                if (!entry.isEditable || !send.isClickable || !send.isEnabled || entry.isPassword) continue
+                if (!PersonalTask.verifiedDraft(name,body,header.text?.toString(),entry.text?.toString())) continue
+                if (svc.rootInActiveWindow?.windowId != root.windowId || !send.refresh() ||
+                    !entry.refresh() || !header.refresh() || PhoneAgent.cancelled || ActionGate.paused.value ||
+                    !PersonalTask.verifiedDraft(name,body,header.text?.toString(),entry.text?.toString())) return false
+                return send.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            }
+            return false
+        }
+        // Only execute semantic search controls. Never infer an arbitrary button from screen text.
+        internal fun trySearch(action: String, p: JSONObject, request: String): Boolean {
+            if (action !in setOf("tap_text","act")) return false
+            val svc = instance ?: return false
+            val root = svc.rootInActiveWindow ?: return false
+            val pkg = root.packageName?.toString() ?: return false
+            if (!ActionGate.appEnabled(svc,pkg) || Prefs.accessibilityPaused(svc) ||
+                PhoneAgent.cancelled || ActionGate.paused.value) return false
+            val type = if (action=="tap_text") "label" else p.optString("type")
+            val value = p.optString("text").trim()
+            val ids = when (type) {
+                "text" -> {
+                    if (value.isBlank() || value.length>100 || !request.contains(value,true)) return false
+                    listOf("search_src_text","search_input","search_edit_text")
+                }
+                "label","tap" -> {
+                    if (type=="label" && !value.equals("Search",true)) return false
+                    listOf("menuitem_search","menu_search","action_search","search_button")
+                }
+                else -> return false
+            }
+            val target = ids.flatMap { root.findAccessibilityNodeInfosByViewId("$pkg:id/$it") }
+                .filter { it.isVisibleToUser && it.isEnabled && !it.isPassword && it.packageName?.toString()==pkg }
+                .singleOrNull() ?: return false
+            if (type=="tap") {
+                val bounds = Rect()
+                target.getBoundsInScreen(bounds)
+                if (!bounds.contains(p.optInt("x",-1),p.optInt("y",-1))) return false
+            }
+            if (root.windowId != svc.rootInActiveWindow?.windowId || !target.refresh()) return false
+            if (type=="text") {
+                if (!target.isEditable || !target.isFocused || target.isPassword) return false
+                val args = Bundle()
+                args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value)
+                return target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
+            }
+            return target.isClickable && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
+
         fun foreground(): String? = instance?.rootInActiveWindow?.packageName?.toString()
         fun tools(action: String, p: JSONObject): JSONObject {
             val svc = instance ?: error("accessibility service not connected")

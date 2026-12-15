@@ -96,11 +96,11 @@ def find(label,tries=6):
     for _ in range(tries):
         page=nodes()
         for n in page:
-            if n.get("text")==label:
+            if (n.get('text') or '').strip().removesuffix('→').strip()==label:
                 return n
         adb('shell','input','swipe','500','1500','500','750','350')
         time.sleep(.6)
-    raise AssertionError((label,[n.get('text') for n in page if n.get('text')]))
+    raise AssertionError("Missing UI control: "+label)
 find('TestProvider')
 print('Retained encrypted provider after version upgrade')
 find('Check update')

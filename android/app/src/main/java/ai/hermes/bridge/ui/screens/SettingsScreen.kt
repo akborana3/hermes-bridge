@@ -159,7 +159,7 @@ fun SettingsScreen(
                             GroupCard {
                                 Heading("01   Start your relay")
                                 Hint("Copy the setup prompt to Hermes on your computer. Keep the device token private. Enter it only on your relay host.")
-                                TextButton(onClick=onOpenGuide) { Text("Relay setup guide  →",color=HermesColor.warm) }
+                                TextButton(onClick=onOpenGuide) { Text("Relay setup guide",color=HermesColor.warm) }
                             }
                             ConnectionSection(state,onServerUrlChange,onSaveUrl,onConnect,onDisconnect,onCopyToken)
                             GroupCard {

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hermes · Voice inbox</title>
+<style>
+body{background:#090d14;color:#f1f3f7;font:16px/1.55 system-ui;margin:auto;padding:9vh 6vw;max-width:440px}
+small{letter-spacing:.16em;color:#ffaf79;font-weight:700}h1{line-height:1.12;font-size:2.3rem}p{color:#bac6d6}
+button,textarea,select{font:inherit;padding:13px;border-radius:18px;border:1px solid #445064;background:#18202d;color:inherit;margin:6px 0;box-sizing:border-box}
+button{cursor:pointer;font-weight:600}button:disabled{opacity:.5}textarea,#send{width:100%}#send{background:#a4edbc;color:#14291f}
+</style>
+<small>HERMES &nbsp; / &nbsp; VOICE INBOX</small><h1>Leave a request</h1>
+<p>This automated assistant takes a message for the owner. Only the text you confirm goes to their relay. Voice input may be processed online by your browser. You can type instead.</p>
+<select id="lang" aria-label="Language"><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option></select>
+<button id="talk">Start talking</button>
+<p id="status" role="status">Private link · One message · 10 minutes</p>
+<textarea id="draft" maxlength="600" rows="5" aria-label="Request" placeholder="Your name and request…"></textarea>
+<button id="send">Send for review</button>
+<script>
+const by=id=>document.getElementById(id), draft=by('draft'), talk=by('talk'), send=by('send');
+const code=location.hash.slice(1);
+history.replaceState(null,'',location.pathname);
+const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+function say(en,hi,next) {
+  const msg=by('lang').value==='hi-IN'?hi:en;
+  by('status').textContent=msg;
+  if(!window.speechSynthesis){next?.();return}
+  const u=new SpeechSynthesisUtterance(msg);
+  u.lang=by('lang').value;
+  u.onend=u.onerror=()=>next?.();
+  speechSynthesis.speak(u);
+}
+talk.disabled=!Recognition;
+talk.onclick=()=>{
+  talk.disabled=send.disabled=true;
+  say("I'm Hermes, an automated assistant. What's your name and what would you like me to pass on?",
+    "मैं हर्मीस सहायक हूँ। अपना नाम और काम बताइए।",()=>{
+      const rec=new Recognition();rec.lang=by('lang').value;
+      rec.onresult=e=>{
+        draft.value=e.results[0][0].transcript.slice(0,600);
+        say('Please check the text. Tap Send to pass it on.','कृपया संदेश जाँचकर सेंड दबाएँ।');
+      };
+      rec.onerror=()=>by('status').textContent='Voice unavailable. Please type your request.';
+      rec.onend=()=>talk.disabled=send.disabled=false;
+      try { rec.start(); by('status').textContent='Listening…' } catch { rec.onend(); rec.onerror() }
+    });
+};
+send.onclick=async()=>{
+  if(!draft.value.trim())return;
+  send.disabled=talk.disabled=true;
+  try {
+    const r=await fetch('request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,text:draft.value})});
+    if(!r.ok) throw Error();
+    draft.value='';draft.disabled=true;
+    say('Your request went to the relay for review.','आपका संदेश समीक्षा के लिए भेजा गया है।');
+  } catch {by('status').textContent='No confirmation. Check with the owner before sending again.';}
+};
+</script></html>

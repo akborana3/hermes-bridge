@@ -33,6 +33,15 @@ object PhoneTools {
 
     /** The tools array for POST /chat/completions. */
     val schemas: JSONArray = JSONArray().apply {
+        put(fn("terminal","Run one local read-only diagnostic with approval.",obj(JSONObject()
+            .put("command",enumProp(DiagnosticShell.commands,"Exact command")),listOf("command"))))
+        put(fn("agenda","Upcoming visible calendar events in local time. start is epoch milliseconds.",
+            obj(JSONObject().put("hours",prop("integer","Next 1 to 48 hours, default 24")))))
+        put(fn("map_search","Open a place search in Maps.",obj(JSONObject()
+            .put("query",prop("string","Place name or address")),listOf("query"))))
+        put(fn("calendar_draft","Open an event draft for the user to save.",obj(JSONObject()
+            .put("title",prop("string","Event name")).put("start",prop("integer","Epoch milliseconds"))
+            .put("minutes",prop("integer","Duration in minutes")),listOf("title","start"))))
         put(fn("whatsapp_message", "For a user-requested WhatsApp message, use this one task, without opening WhatsApp or searching the screen first. Hermes resolves the contact locally and reviews one draft.",
             obj(JSONObject().put("contact",prop("string","Exact saved contact name or international number"))
                 .put("message",prop("string","Exact text to send")),listOf("contact","message"))))

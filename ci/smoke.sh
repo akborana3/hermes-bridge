@@ -46,16 +46,16 @@ if ! adb shell getprop sys.boot_completed | grep -q 1; then
 fi
 adb shell input keyevent 82
 adb shell wm dismiss-keyguard || true
-adb install Hermes-Bridge-7.1-preview.apk
-adb shell am start -W -n ai.hermes.bridge.preview71/ai.hermes.bridge.ComposeHomeActivity
+adb install Hermes-Bridge.apk
+adb shell am start -W -n ai.hermes.bridge.personal/ai.hermes.bridge.ComposeHomeActivity
 sleep 5
-adb shell pidof ai.hermes.bridge.preview71 || { adb logcat -d -b crash; exit 1; }
+adb shell pidof ai.hermes.bridge.personal || { adb logcat -d -b crash; exit 1; }
 adb shell uiautomator dump /sdcard/start.xml
 adb exec-out cat /sdcard/start.xml > "$RUNNER_TEMP/start.xml"
 python3 - "$RUNNER_TEMP/start.xml" <<'PY'
 import sys,re,subprocess,xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1])
-nodes=[el for el in root.iter('node') if el.get("package")=="ai.hermes.bridge.preview71"]
+nodes=[el for el in root.iter('node') if el.get("package")=="ai.hermes.bridge.personal"]
 assert nodes, "No active preview window"
 print("Android 13 launched the signed preview")
 for el in nodes:
@@ -65,7 +65,7 @@ for el in nodes:
         break
 PY
 sleep 3
-adb shell pidof ai.hermes.bridge.preview71 || { adb logcat -d -b crash; exit 1; }
+adb shell pidof ai.hermes.bridge.personal || { adb logcat -d -b crash; exit 1; }
 adb shell dumpsys activity activities | grep -m1 'mResumedActivity\|topResumedActivity' || true
 python3 - <<'PY'
 import subprocess, re, time, xml.etree.ElementTree as ET
@@ -86,3 +86,9 @@ top=next(x for x in adb('shell','dumpsys','activity','activities').splitlines() 
 assert 'ComposeHomeActivity' in top, top
 print('Chat controls removed and phone icon returned to the voice home screen')
 PY
+
+adb install -r Hermes-Bridge.apk
+adb shell am start -W -n ai.hermes.bridge.personal/ai.hermes.bridge.ComposeHomeActivity
+sleep 3
+adb shell pidof ai.hermes.bridge.personal
+echo 'Same-signer reinstall passed'

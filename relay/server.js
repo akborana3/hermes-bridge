@@ -6,7 +6,7 @@ const { timingSafeEqual, randomUUID, createHash } = require('node:crypto');
 
 // Discovery only: unknown actions still pass through for forward compatibility.
 const TOOLS = Object.freeze([
-  'ping', 'observe', 'act', 'notifications', 'notif_action', 'sms_send', 'sms_list',
+  'map_search', 'calendar_draft', 'agenda', 'ping', 'observe', 'act', 'notifications', 'notif_action', 'sms_send', 'sms_list',
   'call_log', 'call', 'device_info', 'open_url', 'open_app', 'screenshot', 'tap_text',
   'find_nodes', 'describe_node', 'wait', 'screen_hash', 'diff_screen', 'long_press',
   'drag', 'pinch', 'scroll', 'press_key', 'clipboard_read', 'clipboard_write',
@@ -307,12 +307,30 @@ function finish(id, status, data) {
   clearTimeout(entry.timer);
   json(entry.res, status, data);
 }
+const inbox = require('./inbox').inbox();
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const isTtsEndpoint = url.pathname === '/tts' || url.pathname === '/tts/status';
   const agentAuth = equal(req.headers.authorization, `Bearer ${AGENT_TOKEN}`);
   // v6: the phone calls /tts with its DEVICE_TOKEN; existing endpoints stay agent-only.
   const ttsAuth = equal(req.headers.authorization, `Bearer ${DEVICE_TOKEN}`);
+  if (url.pathname === '/inbox/' && req.method === 'GET') {
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'no-referrer',
+      'Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"});
+    return res.end(inbox.page);
+  }
+  if (url.pathname === '/inbox/new' && req.method === 'POST' && ttsAuth) {
+    if (!phoneOnline()) return json(res,503,{ok:false});
+    return json(res,200,{code:inbox.issue()});
+  }
+  if (url.pathname === '/inbox/request' && req.method === 'POST') {
+    const data = await readJsonBody(req,res,4096);
+    if (data === null) return;
+    if (!phoneOnline()) return json(res,503,{ok:false});
+    const push = inbox.take(data.code,data.text);
+    if (!push) return json(res,403,{ok:false});
+    return phone.send(JSON.stringify(push),err=>json(res,err ? 502 : 202,{ok:!err}));
+  }
   if (req.method === 'POST' && url.pathname.startsWith('/voice/turn/')) {
     try {
       let data = '';

@@ -1,5 +1,12 @@
 package ai.hermes.bridge.ui.screens
 
+import ai.hermes.bridge.*
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,7 +64,7 @@ import ai.hermes.bridge.ui.theme.HermesColor
 import ai.hermes.bridge.ui.theme.HermesTheme
 import ai.hermes.bridge.ui.theme.HermesType
 
-data class ProviderRow(val name: String, val kind: String, val signedIn: Boolean) // kind: apikey | codex_oauth | nous_oauth
+data class ProviderRow(val name: String, val kind: String, val signedIn: Boolean, val id: String = "", val active: Boolean = false) // kind: apikey | codex_oauth | nous_oauth
 
 data class SettingsUiState(
     val connection: String,          // CONNECTED | WAITING | OFFLINE
@@ -92,61 +99,93 @@ fun SettingsScreen(
     onRequestPermission: (String) -> Unit,
     onCopyToken: () -> Unit,
     onOpenBotProfile: () -> Unit,
+    onUseProvider: (String) -> Unit = {},
     onOpenGuide: () -> Unit = {},
 ) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var section by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf((ctx as? android.app.Activity)?.intent?.getIntExtra("section",0) ?: 0)
+    }
+    val labels = listOf("Assistant","Inbox","Phone","Relay")
     Scaffold(containerColor = HermesColor.bg) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-        ) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "Back" }) {
-                    Icon(Icons.Filled.ArrowBack, contentDescription = null, tint = HermesColor.ink)
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal=12.dp, vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
+                IconButton(onClick=onBack) { Icon(Icons.Filled.ArrowBack,"Back",tint=HermesColor.ink) }
+                Column(Modifier.weight(1f)) {
+                    Text("Settings",style=HermesType.title,color=HermesColor.ink)
+                    Text("Hermes Personal  ·  v${state.version}",style=HermesType.caption,color=HermesColor.body)
                 }
-                Column {
-                    Text("Settings", style = HermesType.title, color = HermesColor.ink)
-                    Text("Connection, AI, voice", style = HermesType.caption, color = HermesColor.mute)
+                Text(if(state.mode=="DIRECT") "Direct AI" else "Relay",style=HermesType.label,color=HermesColor.lime,
+                    modifier=Modifier.background(HermesColor.raised,MaterialTheme.shapes.large).padding(horizontal=14.dp,vertical=8.dp))
+            }
+            androidx.compose.material3.ScrollableTabRow(selectedTabIndex=section,edgePadding=8.dp,containerColor=HermesColor.bg,contentColor=HermesColor.warm) {
+                labels.forEachIndexed { i,label ->
+                    androidx.compose.material3.Tab(selected=section==i,onClick={section=i},
+                        selectedContentColor=HermesColor.warm,unselectedContentColor=HermesColor.mute,
+                        text={ Text(label,style=HermesType.bodyMedium) })
                 }
             }
-            Spacer(Modifier.height(8.dp))
-
-            GroupHeader(Icons.Filled.Cable, "Connection")
-            ConnectionSection(state, onServerUrlChange, onSaveUrl, onConnect, onDisconnect, onCopyToken)
-
-            Spacer(Modifier.height(28.dp))
-            GroupHeader(Icons.Filled.SmartToy, "AI control")
-            AiControlSection(state, onSetMode, onAddProvider, onSignIn, onCopyAuthLink, onPickModel)
-
-            Spacer(Modifier.height(28.dp))
-            GroupHeader(Icons.Filled.RecordVoiceOver, "Voice")
-            VoiceSection(state, onToggleSpeakReplies, onToggleStrictVoice)
-
-            Spacer(Modifier.height(28.dp))
-            GroupHeader(Icons.Filled.SmartToy, "Bot")
-            GroupCard {
-                Row(
-                    Modifier.fillMaxWidth().clickable(onClick = onOpenBotProfile),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column {
-                        Text("Bot profile", style = HermesType.bodyMedium, color = HermesColor.ink)
-                        Text("Name, shape, colour, voice", style = HermesType.caption, color = HermesColor.mute)
+            androidx.compose.runtime.key(section) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(18.dp),
+                    verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                    when(section) {
+                        0 -> {
+                            GroupCard {
+                                Heading("What can I do?")
+                                Hint("Speak or type a task. Find contacts, call someone, prepare a WhatsApp message or plan your day. Phone access is yours to choose.")
+                                TextButton(onClick={section=2}) { Text("Set up phone tools  →",color=HermesColor.warm) }
+                                TextButton(onClick={section=1}) { Text("Turn on proactive suggestions  →",color=HermesColor.warm) }
+                            }
+                            GroupHeader(Icons.Filled.SmartToy,"Assistant mode")
+                            AiControlSection(state,onSetMode,onAddProvider,onSignIn,onCopyAuthLink,onPickModel,onUseProvider)
+                            if(state.mode=="RELAY") Button(onClick={section=3},modifier=Modifier.fillMaxWidth()) { Text("Set up Hermes relay") }
+                            GroupHeader(Icons.Filled.RecordVoiceOver,"Voice & appearance")
+                            VoiceSection(state,onToggleSpeakReplies,onToggleStrictVoice)
+                            OutlinedButton(onClick=onOpenBotProfile,modifier=Modifier.fillMaxWidth()) { Text("Edit name, face and voice") }
+                        }
+                        1 -> Inbox(state,onRequestPermission) { section=3 }
+                        2 -> {
+                            GroupCard {
+                                Heading("App access")
+                                Hint("Allow each app in Studio. For WhatsApp, enable Contacts and Accessibility, then try “WhatsApp Deep Roommate: hello” in Direct. Review the recipient and text once.")
+                                Button(onClick={ ctx.startActivity(android.content.Intent(ctx,ai.hermes.bridge.ComposeChatActivity::class.java).putExtra("studio",true)) }) { Text("Open Studio") }
+                            }
+                            GroupHeader(Icons.Filled.Lock,"Phone access  ·  ${state.permissions.count { it.second }} of ${state.permissions.size}")
+                            Hint("Grant only what you use. Screen text and tool results may go to your selected provider. Use Show alerts for reminders.")
+                            PermissionsSection(state.permissions,onRequestPermission)
+                            TerminalPanel()
+                        }
+                        3 -> {
+                            GroupCard {
+                                Heading("01   Start your relay")
+                                Hint("Copy the setup prompt to Hermes on your computer. Keep the device token private. Enter it only on your relay host.")
+                                TextButton(onClick=onOpenGuide) { Text("Relay setup guide  →",color=HermesColor.warm) }
+                            }
+                            ConnectionSection(state,onServerUrlChange,onSaveUrl,onConnect,onDisconnect,onCopyToken)
+                            GroupCard {
+                                Heading("03   Verify the connection")
+                                Hint("Check for Connected above. Ask your desktop agent to run the skill’s ping test. A connected relay also needs a running agent to reply.")
+                            }
+                        }
                     }
-                    Text("Edit", style = HermesType.caption, color = HermesColor.accent)
+                    Spacer(Modifier.height(4.dp))
+                    GroupHeader(Icons.Filled.Info,"App updates")
+                    Updates(state.version)
+                    Spacer(Modifier.height(24.dp))
                 }
             }
-
-            Spacer(Modifier.height(28.dp))
-            GroupHeader(Icons.Filled.Lock, "Permissions")
-            TextButton(onClick = onOpenGuide) { Text("Relay setup guide", color = HermesColor.accent2) }
-            PermissionsSection(state.permissions, onRequestPermission)
-
-            Spacer(Modifier.height(28.dp))
-            GroupHeader(Icons.Filled.Info, "About")
-            Text("Hermes \u00B7 v${state.version}", style = HermesType.body, color = HermesColor.mute)
-            Spacer(Modifier.height(32.dp))
         }
     }
+}
+
+@Composable
+private fun Heading(text: String) {
+    Text(text,style=HermesType.bodyMedium,color=HermesColor.ink,modifier=Modifier.padding(bottom=6.dp))
+}
+
+@Composable
+private fun Hint(text: String) {
+    Text(text,style=HermesType.label,color=HermesColor.body,modifier=Modifier.padding(bottom=8.dp))
 }
 
 @Composable
@@ -161,7 +200,7 @@ private fun GroupHeader(icon: androidx.compose.ui.graphics.vector.ImageVector, t
 @Composable
 private fun GroupCard(content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxWidth().background(HermesColor.surface, MaterialTheme.shapes.medium).padding(16.dp),
+        Modifier.fillMaxWidth().background(HermesColor.surfaceContainer, MaterialTheme.shapes.large).padding(16.dp),
         content = content,
     )
 }
@@ -177,37 +216,31 @@ private fun ConnectionSection(
     onDisconnect: () -> Unit,
     onCopyToken: () -> Unit,
 ) {
-    var reveal by remember { mutableStateOf(false) }
+    val valid = runCatching {
+        val url = java.net.URI(state.serverUrl)
+        url.scheme=="wss" && !url.host.isNullOrBlank() && url.userInfo==null && url.query==null && url.fragment==null && url.path.endsWith("/phone")
+    }.getOrDefault(false)
     var tokenReveal by remember { mutableStateOf(false) }
     GroupCard {
-        Text("Server URL", style = HermesType.caption, color = HermesColor.mute)
+        Heading("02   Pair this phone")
+        Hint("Enter the secure URL from your relay host.")
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
-            value = if (reveal) state.serverUrl else maskMiddle(state.serverUrl),
+            value = state.serverUrl,
+            label = { Text("wss://your-host/phone") },
             onValueChange = onServerUrlChange,
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             shape = MaterialTheme.shapes.small,
-            trailingIcon = {
-                IconButton(onClick = { reveal = !reveal }) {
-                    Icon(if (reveal) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = if (reveal) "Hide URL" else "Reveal URL", tint = HermesColor.mute)
-                }
-            },
+            isError = state.serverUrl.isNotEmpty() && !valid,
         )
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = onConnect,
-                colors = ButtonDefaults.buttonColors(containerColor = HermesColor.accent, contentColor = HermesColor.bg),
-                shape = MaterialTheme.shapes.extraLarge,
-            ) { Text("Connect") }
-            TextButton(onClick = onSaveUrl) { Text("Save", color = HermesColor.mute) }
-            OutlinedButton(
-                onClick = onDisconnect,
-                enabled = state.connection == "CONNECTED",
-                shape = MaterialTheme.shapes.extraLarge,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = HermesColor.error),
-            ) { Text("Disconnect") }
+        Button(onClick=onConnect,enabled=valid,modifier=Modifier.fillMaxWidth()) {
+            Text(if (state.connection=="CONNECTED") "Reconnect" else "Save & connect")
+        }
+        Row {
+            TextButton(onClick=onSaveUrl,enabled=valid) { Text("Save only") }
+            TextButton(onClick=onDisconnect,enabled=state.connection!="OFFLINE") { Text("Disconnect",color=HermesColor.error) }
         }
         if (state.connectionDetail.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
@@ -245,6 +278,7 @@ private fun AiControlSection(
     onSignIn: (ProviderRow) -> Unit,
     onCopyAuthLink: (ProviderRow) -> Unit,
     onPickModel: () -> Unit,
+    onUseProvider: (String) -> Unit,
 ) {
     GroupCard {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -265,7 +299,8 @@ private fun AiControlSection(
             style = HermesType.caption, color = HermesColor.mute,
         )
         Spacer(Modifier.height(14.dp))
-        state.providers.forEach { provider -> ProviderCard(provider, onSignIn, onCopyAuthLink) }
+        if (state.mode == "RELAY") return@GroupCard
+        state.providers.forEach { provider -> ProviderCard(provider, onSignIn, onCopyAuthLink,onUseProvider) }
         if (state.providers.isNotEmpty()) Spacer(Modifier.height(10.dp))
         Button(
             onClick = onAddProvider,
@@ -291,13 +326,13 @@ private fun AiControlSection(
 }
 
 @Composable
-private fun ProviderCard(provider: ProviderRow, onSignIn: (ProviderRow) -> Unit, onCopyAuthLink: (ProviderRow) -> Unit) {
+private fun ProviderCard(provider: ProviderRow, onSignIn: (ProviderRow) -> Unit, onCopyAuthLink: (ProviderRow) -> Unit, onUseProvider: (String) -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(HermesColor.raised, MaterialTheme.shapes.small).padding(12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column {
+        Column(Modifier.weight(1f)) {
             Text(provider.name, style = HermesType.bodyMedium, color = HermesColor.ink)
             Text(
                 when {
@@ -309,7 +344,9 @@ private fun ProviderCard(provider: ProviderRow, onSignIn: (ProviderRow) -> Unit,
                 style = HermesType.caption, color = HermesColor.mute,
             )
         }
-        if (!provider.signedIn && provider.kind != "apikey") {
+        if (provider.signedIn || provider.kind=="apikey") {
+            TextButton(onClick={onUseProvider(provider.id)}) { Text(if(provider.active) "Active" else "Use",color=HermesColor.lime) }
+        } else {
             Row {
                 TextButton(onClick = { onCopyAuthLink(provider) }) { Text("Copy link", color = HermesColor.mute) }
                 Button(
@@ -352,13 +389,13 @@ private fun PermissionsSection(permissions: List<Pair<String, Boolean>>, onReque
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f),verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Accessibility, contentDescription = null, tint = HermesColor.mute, modifier = Modifier.height(18.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(label, style = HermesType.body, color = HermesColor.ink)
                 }
                 Text(
-                    if (granted) "Granted · manage" else "Grant",
+                    if (granted) "Enabled" else "Grant",
                     style = HermesType.caption,
                     color = if (granted) HermesColor.success else HermesColor.accent,
                 )
@@ -368,11 +405,6 @@ private fun PermissionsSection(permissions: List<Pair<String, Boolean>>, onReque
             }
         }
     }
-}
-
-private fun maskMiddle(url: String): String {
-    if (url.length <= 24) return url
-    return url.take(14) + "\u2026" + url.takeLast(8)
 }
 
 @Preview(showBackground = true, backgroundColor = 0xFF06070A)
@@ -397,5 +429,146 @@ private fun SettingsScreenPreview() {
             onToggleSpeakReplies = {}, onToggleStrictVoice = {}, onRequestPermission = {}, onCopyToken = {},
             onOpenBotProfile = {},
         )
+    }
+}
+
+@Composable
+private fun Updates(version: String) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var release by remember { mutableStateOf<PersonalUpdates.Release?>(null) }
+    var file by remember { mutableStateOf<java.io.File?>(null) }
+    var status by remember { mutableStateOf("Personal · $version   /   Chats and providers stay on this phone during updates.") }
+    var busy by remember { mutableStateOf(false) }
+    fun work(block: suspend () -> Unit) {
+        busy = true
+        scope.launch {
+            try { block() }
+            catch(e: Exception) { status = e.message ?: "Try again later." }
+            finally { busy=false }
+        }
+    }
+    GroupCard {
+        Hint(status)
+        if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+        OutlinedButton(onClick={
+            file=null; release=null; status="Checking GitHub…"
+            work {
+                release = withContext(Dispatchers.IO) { PersonalUpdates.latest(ctx) }
+                status = release?.let { "Available  ·  ${it.tag}" } ?: "Up to date  ·  $version"
+            }
+        },enabled=!busy,modifier=Modifier.fillMaxWidth()) { Text("Check update") }
+        Button(onClick={
+            val target=release ?: return@Button
+            status="Downloading and verifying…"
+            work {
+                file=withContext(Dispatchers.IO) { PersonalUpdates.download(ctx,target) }
+                status="Verified  ·  ${target.tag}  ·  Ready to install"
+            }
+        },enabled=!busy && release!=null && file==null,modifier=Modifier.fillMaxWidth()) { Text("Download update") }
+        Button(onClick={ work { status=PersonalUpdates.install(ctx,requireNotNull(file)) } },
+            enabled=!busy && file!=null,modifier=Modifier.fillMaxWidth()) { Text("Install update") }
+    }
+}
+
+@Composable
+private fun TerminalPanel() {
+    val scope=rememberCoroutineScope()
+    var command by remember { mutableStateOf("uptime") }
+    var output by remember { mutableStateOf("") }
+    var running by remember { mutableStateOf(false) }
+    GroupCard {
+        Heading("Local terminal")
+        Hint("Run read-only Android commands here, or type “terminal uptime” in Direct chat. No root or remote shell.")
+        DiagnosticShell.commands.forEach { cmd ->
+            Text(cmd,style=HermesType.mono,color=if(command==cmd) HermesColor.lime else HermesColor.body,
+                modifier=Modifier.fillMaxWidth().clickable { command=cmd }.padding(vertical=9.dp))
+        }
+        OutlinedTextField(command,{command=it},label={Text("Command")},singleLine=true,modifier=Modifier.fillMaxWidth())
+        Button(onClick={
+            val selected = command
+            running=true
+            scope.launch {
+                output=withContext(Dispatchers.IO) { runCatching { DiagnosticShell.run(selected) }.getOrElse { it.message ?: "Failed" } }
+                running=false
+            }
+        },enabled=!running && command.trim() in DiagnosticShell.commands) { Text("Run command") }
+        Text(output,style=HermesType.mono,color=HermesColor.lime)
+    }
+}
+
+@Suppress("DEPRECATION")
+@Composable
+private fun Inbox(state: SettingsUiState, permission: (String)->Unit, relay: ()->Unit) {
+    val ctx = LocalContext.current
+    val prefs = remember { Vault.prefs(ctx,"personal") }
+    val scope = rememberCoroutineScope()
+    var enabled by remember { mutableStateOf(prefs.getBoolean("briefs",false)) }
+    var brief by remember { mutableStateOf("") }
+    var request by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var invite by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(enabled) {
+        while(true) {
+            brief = prefs.getString("brief","").orEmpty()
+            request = prefs.getString("guest","").orEmpty()
+            kotlinx.coroutines.delay(1800)
+        }
+    }
+    fun start(intent: Intent) {
+        try { ctx.startActivity(intent) } catch (_: Exception) { android.widget.Toast.makeText(ctx,"App unavailable",0).show() }
+    }
+    GroupCard {
+        Heading("Look ahead")
+        SettingsSwitchRow("Proactive suggestions","Check upcoming events, unread missed calls and storage locally about every 15 minutes. Timing depends on Android.",enabled) {
+            enabled=it; AssistantTools.setBriefs(ctx,it)
+        }
+        if (enabled) {
+            state.permissions.filter { it.first in setOf("Calendar","Call history","Show alerts") && !it.second }.forEach { item ->
+                TextButton(onClick={permission(item.first)}) { Text("Enable "+item.first,color=HermesColor.warm) }
+            }
+            Hint(brief.ifBlank { "Nothing pending. Suggestions appear here after a scan." })
+            if (brief.isNotBlank()) {
+                if ("Coming up" in brief) TextButton(onClick={start(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("content://com.android.calendar/time/"+System.currentTimeMillis())))}) { Text("View calendar") }
+                if ("Missed calls" in brief) TextButton(onClick={start(Intent(Intent.ACTION_VIEW,android.provider.CallLog.Calls.CONTENT_URI))}) { Text("Review calls") }
+                if ("1 GB" in brief) TextButton(onClick={start(Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS))}) { Text("Manage storage") }
+            }
+        }
+    }
+    GroupCard {
+        Heading("Incoming SIM calls")
+        Hint("Answer a ringing call yourself. Android controls the call audio. Hermes cannot talk to a SIM caller or record them.")
+        if (!AssistantTools.allowed(ctx,android.Manifest.permission.ANSWER_PHONE_CALLS)) {
+            TextButton(onClick={permission("Answer calls")}) { Text("Allow answering calls") }
+        } else OutlinedButton(onClick={
+            note=runCatching {
+                requireNotNull(ctx.getSystemService(android.telecom.TelecomManager::class.java)).acceptRingingCall()
+                "Answer requested. Check your phone app."
+            }.getOrElse { "Use your system call screen on this device." }
+        }) { Text("Answer ringing call") }
+    }
+    GroupCard {
+        Heading("Browser voice inbox")
+        Hint("No phone number needed. Share a private, one-use link valid for 10 minutes. The browser greets the caller and takes their request. Speech may use the browser’s online service. Only you can submit a task.")
+        if (state.connection!="CONNECTED") TextButton(onClick=relay) { Text("Connect relay first") }
+        else Button(enabled=!busy,onClick={
+            busy=true
+            scope.launch {
+                invite=withContext(Dispatchers.IO) { runCatching { Integrations.invite(ctx) }.getOrDefault("") }
+                busy=false
+                note=if(invite.isEmpty()) "Check the relay version, URL and connection." else "Private link created. A new link replaces it."
+            }
+        }) { Text(if(busy) "Creating…" else "Create voice link") }
+        if (invite.isNotEmpty()) TextButton(onClick={
+            start(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,invite),"Share privately"))
+        }) { Text("Share link") }
+        Hint(note)
+        if (request.isNotEmpty()) {
+            Heading("Caller request · unverified")
+            Hint(request)
+            TextButton(onClick={start(Intent(ctx,ComposeChatActivity::class.java).putExtra("suggestion",request))}) { Text("Review in chat") }
+            TextButton(onClick={prefs.edit().remove("guest").apply(); request=""}) { Text("Dismiss") }
+        }
     }
 }

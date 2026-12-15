@@ -117,6 +117,17 @@ class BridgeService : Service() {
             if (generation != connectionGeneration || !shouldRun) return
             try {
                 val msg = JSONObject(text)
+                if (msg.optString("action")=="guest_request") {
+                    val store = Vault.prefs(this@BridgeService,"personal")
+                    val code = store.getString("expected",null) ?: return
+                    if (msg.optString("code")!=code || System.currentTimeMillis()>store.getLong("until",0L)) return
+                    val request=msg.optString("text").trim().take(600)
+                    if (request.isNotEmpty()) {
+                        store.edit().remove("expected").putString("guest",request).apply()
+                        AssistantTools.notify(this@BridgeService,811,"New voice request")
+                    }
+                    return
+                }
                 // Inbound agent→phone push (not a command): broadcast for display
                 // and optional TTS speak-back, no reply is sent.
                 if (msg.optString("action") == "hermes_message") {

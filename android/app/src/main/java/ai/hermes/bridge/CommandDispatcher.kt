@@ -26,6 +26,8 @@ class CommandDispatcher {
         try {
             ActionGate.checkTarget(BridgeContextHolder.context!!, action, params)
             val result: JSONObject = when (action) {
+                "agenda" -> JSONObject().put("events",AssistantTools.agenda(BridgeContextHolder.context!!,params.optInt("hours",24)))
+                "calendar_draft","map_search" -> AssistantTools.launch(BridgeContextHolder.context!!,action,params)
                 "social_draft" -> Integrations.share(BridgeContextHolder.context!!, params)
                 "ai_call" -> Integrations.call(BridgeContextHolder.context!!, params)
                 "ping" -> ping()
@@ -74,6 +76,7 @@ class CommandDispatcher {
         require(pkg.isNotEmpty()) { "pkg is required" }
         val pm = ctx.packageManager
         val resolved = if (pkg.contains('.')) pkg else when (pkg.lowercase()) {
+            in Integrations.social -> Integrations.packageFor(pkg)
             "chrome" -> "com.android.chrome"
             "youtube" -> "com.google.android.youtube"
             else -> throw IllegalArgumentException("unknown app alias: $pkg — pass a package name")

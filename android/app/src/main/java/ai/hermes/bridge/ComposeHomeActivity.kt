@@ -63,7 +63,7 @@ class ComposeHomeActivity : ComponentActivity() {
     }
 
     private fun openLocalTask(text: String): Boolean {
-        if (AiProviders.getMode(this) != AiProviders.MODE_DIRECT || PersonalTask.parse(text)==null) return false
+        if (AiProviders.getMode(this) != AiProviders.MODE_DIRECT || (PersonalTask.parse(text)==null && LocalShortcut.parse(text)==null)) return false
         draft=""
         startActivity(Intent(this, ComposeChatActivity::class.java).putExtra("local_command",text))
         return true

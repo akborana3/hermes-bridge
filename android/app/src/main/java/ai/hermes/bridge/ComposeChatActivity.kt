@@ -36,6 +36,7 @@ class ComposeChatActivity : ComponentActivity() {
         super.onCreate(b)
         J.loadFonts(this)
         threadId = intent.getStringExtra("thread") ?: "relay"
+        draft = intent.getStringExtra("suggestion").orEmpty()
         window.statusBarColor = J.bg
         window.navigationBarColor = J.bg
         if (intent.getBooleanExtra("attach",false) && b == null) pickFile()
@@ -59,7 +60,7 @@ class ComposeChatActivity : ComponentActivity() {
                         dismissButton = { androidx.compose.material3.TextButton(onClick = { showRename = false }) { androidx.compose.material3.Text("Cancel") } },
                     )
                 }
-                var studio by remember { mutableStateOf(false) }
+                var studio by remember { mutableStateOf(intent.getBooleanExtra("studio",false)) }
                 if (studio) Studio(threadId, { studio = false }, {
                     studio = false
                     startActivity(Intent(this, ComposeSettingsActivity::class.java))
@@ -130,7 +131,7 @@ class ComposeChatActivity : ComponentActivity() {
                 return
             }
         }
-        if (direct && local == null && !PhoneAgent.hasProvider(this,threadId)) {
+        if (direct && local == null && (chatOnly || attachment != null || LocalShortcut.parse(text)==null) && !PhoneAgent.hasProvider(this,threadId)) {
             J.toast(this,"Select provider and model in Settings"); endVoice(); return
         }
         val body = text.trim()

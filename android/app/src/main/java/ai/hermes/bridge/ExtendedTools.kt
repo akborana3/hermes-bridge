@@ -123,7 +123,7 @@ object ExtendedTools {
             "notify_reply" -> return NotificationCatcher.action(JSONObject(p.toString()).put("act","reply"))
             "location" -> {
                 val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
-                val location = lm.getProviders(true).mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time }
+                val location = lm.getProviders(true).mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
                     ?: error("No cached location; enable location and acquire a GPS fix first")
                 return JSONObject().put("latitude",location.latitude).put("longitude",location.longitude).put("accuracy",location.accuracy).put("time",location.time).put("cached",true)
             }

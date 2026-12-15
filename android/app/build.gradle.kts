@@ -11,11 +11,14 @@ android {
         applicationId = "ai.hermes.bridge"
         minSdk = 26
         targetSdk = 34
-        versionCode = 34
-        versionName = "7.1"
+        val serial = (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1)
+        val attempt = (System.getenv("GITHUB_RUN_ATTEMPT")?.toInt() ?: 1)
+        require(attempt in 1..99)
+        versionCode = 10000 + serial * 100 + attempt
+        versionName = "8.0.$serial.$attempt"
         if (project.hasProperty("preview")) {
-            applicationId = "ai.hermes.bridge.preview71"
-            manifestPlaceholders["appTitle"] = "Hermes 7.1"
+            applicationId = "ai.hermes.bridge.personal"
+            manifestPlaceholders["appTitle"] = "Hermes Personal"
         } else manifestPlaceholders["appTitle"] = "@string/app_name"
     }
 
@@ -36,6 +39,7 @@ android {
 }
 
 dependencies {
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     testImplementation("junit:junit:4.13.2")
     implementation("androidx.core:core-ktx:1.13.1")

@@ -41,7 +41,7 @@ object ActionGate {
     }
     private val screen = setOf("observe","act","tap_text","scroll","find_nodes","press_key","screenshot",
         "long_press","drag","pinch","describe_node","screen_hash","diff_screen","current_app","wait")
-    private val localOnly = setOf("whatsapp_message","whatsapp_draft","dial","call_contact")
+    private val localOnly = setOf("terminal","whatsapp_message","whatsapp_draft","dial","call_contact")
     private val remoteExtras = setOf("ping","voice_status","notif_action","speak_stop","mic_stop","screen_record_stop")
     private val known by lazy {
         (0 until PhoneTools.schemas.length()).map {
@@ -60,7 +60,8 @@ object ActionGate {
             action in screen -> BridgeAccessibilityService.foreground() ?: error("No foreground app")
             action == "whatsapp_message" || action == "whatsapp_draft" -> "com.whatsapp"
             action == "social_draft" -> Integrations.packageFor(p.getString("app"))
-            action == "open_app" -> when (val id = p.getString("pkg")) {
+            action == "open_app" -> when (val id = p.getString("pkg").lowercase()) {
+                in Integrations.social -> Integrations.packageFor(id)
                 "chrome" -> "com.android.chrome"
                 "youtube" -> "com.google.android.youtube"
                 else -> id
@@ -104,7 +105,7 @@ object ActionGate {
             }
             ChatStore.add(ctx, ChatStore.Message("a-$id",thread,ChatStore.ROLE_APPROVAL,ChatStore.MSG_APPROVAL,
                 title, source + (target?.let { " · $it" } ?: ""), "pending",System.currentTimeMillis(),
-                if (!remote && (action in localOnly || action == "call")) listOf(p.optString("contact"),p.optString("number"),p.optString("message")).filter { it.isNotBlank() }.joinToString("\n") else detail))
+                if (!remote && action != "terminal" && (action in localOnly || action == "call")) listOf(p.optString("contact"),p.optString("number"),p.optString("message")).filter { it.isNotBlank() }.joinToString("\n") else detail))
             ChatState.changed(thread)
             activity.value = "Review · $action"
             if (!d.latch.await(seconds.coerceIn(1L,120L),TimeUnit.SECONDS) || !d.allowed) return false

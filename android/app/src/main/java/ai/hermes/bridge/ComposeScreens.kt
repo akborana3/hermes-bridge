@@ -103,13 +103,22 @@ class ComposeSettingsActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         J.loadFonts(this)
-        state = settingsState("")
+        state = settingsState(Prefs.serverUrl(this).orEmpty())
         setContent {
             HermesTheme {
                 SettingsScreen(
                     state = state,
                     onBack = { finish() },
-                    onServerUrlChange = { state = settingsState(it) },
+                    onServerUrlChange = { state = state.copy(serverUrl=it.trim()) },
+                    onUseProvider = { id ->
+                        if (id != AiProviders.getActiveId(this)) {
+                            AiProviders.setActiveId(this,id)
+                            AiProviders.setActiveModel(this,"")
+                        }
+                        state = settingsState(state.serverUrl)
+                        showModels = true
+                        loadModels()
+                    },
                     onSaveUrl = { Prefs.setServerUrl(this, state.serverUrl); state = settingsState(state.serverUrl) },
                     onConnect = { AiProviders.setMode(this,AiProviders.MODE_RELAY); Prefs.setServerUrl(this, state.serverUrl); BridgeUi.connect(this); state = settingsState(state.serverUrl) },
                     onDisconnect = { BridgeUi.disconnect(this); state = settingsState(state.serverUrl) },
@@ -132,6 +141,7 @@ class ComposeSettingsActivity : ComponentActivity() {
                     onOpenBotProfile = { startActivity(Intent(this, ComposeBotProfileActivity::class.java).putExtra("thread", "relay")) },
                     onOpenGuide = { showGuide = true },
                 )
+                if (showGuide) GuideDialog { showGuide = false }
                 ProviderDialogs(
                     showAdd = showAdd, preset = preset, showModels = showModels,
                     models = models, modelError = modelError,
@@ -185,20 +195,27 @@ class ComposeSettingsActivity : ComponentActivity() {
         }
     }
 
+    private val permissionMap = linkedMapOf(
+        "Contacts" to "READ_CONTACTS", "Outgoing calls" to "CALL_PHONE",
+        "Answer calls" to "ANSWER_PHONE_CALLS", "Call history" to "READ_CALL_LOG",
+        "Calendar" to "READ_CALENDAR", "Microphone" to "RECORD_AUDIO",
+        "Camera & torch" to "CAMERA", "Approximate location" to "ACCESS_COARSE_LOCATION",
+        "Read SMS" to "READ_SMS", "Send SMS" to "SEND_SMS"
+    ).apply { if (android.os.Build.VERSION.SDK_INT>=33) put("Show alerts","POST_NOTIFICATIONS") }
     private fun openPermission(label: String) {
-        when {
-            label.contains("Access", true) -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            label.contains("Notif", true) -> startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            label.contains("Overlay", true) -> startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-            label.contains("Contacts",true) -> requestPermissions(arrayOf(android.Manifest.permission.READ_CONTACTS), 303)
-            label.contains("SMS", true) || label.contains("Call", true) ->
-                requestPermissions(arrayOf(android.Manifest.permission.SEND_SMS, android.Manifest.permission.READ_SMS,
-                    android.Manifest.permission.CALL_PHONE, android.Manifest.permission.READ_CALL_LOG), 301)
-            label.contains("Mic", true) ->
-                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
-                    requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 302)
-            else -> startActivity(Intent(Settings.ACTION_SETTINGS))
-        }
+        try {
+            val packageUri = Uri.parse("package:$packageName")
+            when (label) {
+                "Accessibility" -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                "Notifications" -> startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                "Overlay" -> startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,packageUri))
+                else -> {
+                    val permission = "android.permission."+permissionMap.getValue(label)
+                    if (AssistantTools.allowed(this,permission)) startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,packageUri))
+                    else requestPermissions(arrayOf(permission),303)
+                }
+            }
+        } catch (_: Exception) { J.toast(this,"Open Hermes permissions in Android Settings.") }
     }
 
     private fun settingsState(url: String): SettingsUiState {
@@ -207,7 +224,7 @@ class ComposeSettingsActivity : ComponentActivity() {
                 AiProviders.AUTH_OAUTH_CODEX -> "codex_oauth"
                 AiProviders.AUTH_OAUTH_NOUS -> "nous_oauth"
                 else -> "apikey"
-            }, OAuthEngine.isSignedIn(p))
+            }, OAuthEngine.isSignedIn(p), p.id, p.id == AiProviders.getActiveId(this))
         }
         return SettingsUiState(
             connection = when (Prefs.connState(this)) {
@@ -216,7 +233,7 @@ class ComposeSettingsActivity : ComponentActivity() {
                 "disconnected" -> "OFFLINE"
                 else -> "OFFLINE"
             },
-            serverUrl = url.ifBlank { Prefs.serverUrl(this) ?: "" },
+            serverUrl = url,
             deviceToken = Prefs.deviceToken(this),
             mode = if (AiProviders.getMode(this) == AiProviders.MODE_DIRECT) "DIRECT" else "RELAY",
             providers = providers,
@@ -226,12 +243,9 @@ class ComposeSettingsActivity : ComponentActivity() {
             permissions = listOf(
                 "Accessibility" to BridgeAccessibilityService.isConnected(),
                 "Notifications" to (android.provider.Settings.Secure.getString(contentResolver, "enabled_notification_listeners")?.contains(packageName) == true),
-                "Contacts" to (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED),
-                "SMS / Call" to (checkSelfPermission(android.Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED),
                 "Overlay" to Settings.canDrawOverlays(this),
-                "Microphone" to (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED),
-            ),
-            version = "7.1",
+            ) + permissionMap.map { (label,perm) -> label to AssistantTools.allowed(this,"android.permission."+perm) },
+            version = packageManager.getPackageInfo(packageName,0).versionName.orEmpty(),
             connectionDetail = buildString {
                 append("Relay: ").append(Prefs.connState(this@ComposeSettingsActivity))
                 if (BridgeService.isRunning) append(" · service running") else append(" · service stopped")
@@ -393,18 +407,7 @@ private fun ProviderDialogs(
 private fun GuideDialog(onClose: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val prompt = """
-Hermes relay setup:
-1. On your computer, clone/copy the hermes-bridge repo and run:
-   cd hermes-bridge/relay && npm i && node server.js
-   (tokens.env: AGENT_TOKEN + DEVICE_TOKEN, chmod 600)
-2. Expose port 3000 (Tailscale / reverse proxy) and set the app's Server URL
-   to wss://<host>/phone
-3. In the app: Settings → Connect. Paste the DEVICE_TOKEN shown in the app
-   into relay/tokens.env as DEVICE_TOKEN, restart relay.
-4. Copy relay/agent-listener.mjs + phone-auto-reply.mjs into your Hermes
-   runtime and run them as services so tool steps and replies flow.
-Commands the app understands: open <app>, search <x> and call, search <x> and
-write "msg", screenshot, volume, media, open settings, share, clipboard.
+Set up my personal Hermes Bridge from https://github.com/akborana3/hermes-bridge using skills/hermes-bridge/SKILL.md. Inspect the existing relay first. Keep existing credentials. If needed let me enter the phone token privately on the host. Start the loopback relay, check authenticated status, use my approved HTTPS proxy and give me the wss:// address ending in /phone. Wait for pairing, verify ping, then connect my Hermes agent. Never print tokens or send a real message during testing.
 """.trimIndent()
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
         androidx.compose.material3.Surface(

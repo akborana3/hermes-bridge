@@ -96,7 +96,8 @@ fun HomeScreen(
                         "LISTENING" -> "Listening…"
                         "THINKING", "PROCESSING" -> ai.hermes.bridge.ActionGate.activity.value
                         "SPEAKING" -> "Speaking…"
-                        else -> "I'm here. Tap the face or type below."
+                        else -> if (state.mode=="DIRECT") "Tap to talk. Try “Call Deep” or “Open YouTube”."
+                            else "Pair your Hermes agent in Settings or switch to Direct for phone tools."
                     },
                     style = HermesType.body, color = HermesColor.mute,
                 )
@@ -107,7 +108,7 @@ fun HomeScreen(
                         shape = state.botShape,
                         color = state.botColor,
                         state = state.agentState.lowercase(),
-                        size = 190.dp,
+                        size = 166.dp,
                         modifier = Modifier
                             .combinedClickable(onClick = onTapFace)
                             .semantics { contentDescription = "Hermes, tap to talk" },
@@ -127,7 +128,9 @@ fun HomeScreen(
                     onLongPress = onOpenThreadLongPress,
                 )
 
-                Spacer(Modifier.height(12.dp))
+                androidx.compose.material3.TextButton(onClick=onOpenSettings) {
+                    Text("Explore tools, permissions and updates  →",color=HermesColor.warm,style=HermesType.label)
+                }
                 }
                 Composer(
                     value = draft,

@@ -187,11 +187,12 @@ class ComposeSettingsActivity : ComponentActivity() {
     }
 
     private fun loadModels() {
-        val p = AiProviders.getActive(this) ?: return
+        models = emptyList()
+        val p = AiProviders.getActive(this) ?: run { modelError="Add a provider first"; return }
         modelError = null
         io.execute {
             val r = ModelFetcher.fetch(p.baseUrl, p.apiKey)
-            runOnUiThread { models = r.models.take(200); modelError = r.error }
+            runOnUiThread { if (AiProviders.getActiveId(this) == p.id) { models = r.models.take(200); modelError = r.error } }
         }
     }
 
@@ -342,7 +343,7 @@ private fun ProviderDialogs(
             onDismissRequest = onClose,
             title = { Text(preset.label) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
                     OutlinedTextField(url, { url = it }, label = { Text("Base URL") }, singleLine = true)
                     if (preset.authType == AiProviders.AUTH_OAUTH_NOUS) {

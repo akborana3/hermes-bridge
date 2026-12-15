@@ -8,11 +8,13 @@ button,textarea,select{font:inherit;padding:13px;border-radius:18px;border:1px s
 button{cursor:pointer;font-weight:600}button:disabled{opacity:.5}textarea,#send{width:100%}#send{background:#a4edbc;color:#14291f}
 </style>
 <small>HERMES &nbsp; / &nbsp; VOICE INBOX</small><h1>Leave a request</h1>
-<p>This automated assistant takes a message for the owner. Only the text you confirm goes to their relay. Voice input may be processed online by your browser. You can type instead.</p>
+<p>This automated assistant takes a message for the owner. The owner receives only what you submit for review. Voice input may be processed online by your browser. You can type instead.</p>
 <select id="lang" aria-label="Language"><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option></select>
 <button id="talk">Start talking</button>
 <p id="status" role="status">Private link · One message · 10 minutes</p>
 <textarea id="draft" maxlength="600" rows="5" aria-label="Request" placeholder="Your name and request…"></textarea>
+<div id="ask"><label><input type="checkbox" id="consent"> Let the relay send my draft to its AI provider for spoken follow-up questions. Avoid sensitive details.</label><br>
+<button id="follow" disabled>Talk to AI · 4 turns</button></div>
 <button id="send">Send for review</button>
 <script>
 const by=id=>document.getElementById(id), draft=by('draft'), talk=by('talk'), send=by('send');
@@ -35,7 +37,7 @@ talk.onclick=()=>{
     "मैं हर्मीस सहायक हूँ। अपना नाम और काम बताइए।",()=>{
       const rec=new Recognition();rec.lang=by('lang').value;
       rec.onresult=e=>{
-        draft.value=e.results[0][0].transcript.slice(0,600);
+        draft.value=(draft.value+' '+e.results[0][0].transcript).trim().slice(0,600);
         say('Please check the text. Tap Send to pass it on.','कृपया संदेश जाँचकर सेंड दबाएँ।');
       };
       rec.onerror=()=>by('status').textContent='Voice unavailable. Please type your request.';
@@ -43,9 +45,25 @@ talk.onclick=()=>{
       try { rec.start(); by('status').textContent='Listening…' } catch { rec.onend(); rec.onerror() }
     });
 };
+const follow=by('follow'), consent=by('consent');
+let left=4;
+consent.onchange=()=>follow.disabled=!consent.checked||!left;
+follow.onclick=async()=>{
+  if(!draft.value.trim()||!consent.checked||!left)return;
+  follow.disabled=consent.disabled=talk.disabled=send.disabled=true;
+  try {
+    const r=await fetch('ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,text:draft.value,consent:true})});
+    if(!r.ok)throw Error();
+    const {answer}=await r.json();
+    say(answer,answer);
+  } catch {by('status').textContent='Voice assistant unavailable. You can still submit your draft.'}
+  left--;
+  follow.textContent='Talk to AI · '+left+' left';
+  follow.disabled=!left; talk.disabled=!Recognition; consent.disabled=send.disabled=false;
+};
 send.onclick=async()=>{
   if(!draft.value.trim())return;
-  send.disabled=talk.disabled=true;
+  follow.disabled=consent.disabled=send.disabled=talk.disabled=true;
   try {
     const r=await fetch('request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,text:draft.value})});
     if(!r.ok) throw Error();

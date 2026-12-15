@@ -323,6 +323,14 @@ const server = http.createServer(async (req, res) => {
     if (!phoneOnline()) return json(res,503,{ok:false});
     return json(res,200,{code:inbox.issue()});
   }
+  if (url.pathname === '/inbox/ask' && req.method === 'POST') {
+    const data = await readJsonBody(req,res,4096);
+    if (data === null) return;
+    try {
+      const answer = await inbox.ask(data);
+      return answer ? json(res,200,{answer}) : json(res,403,{ok:false});
+    } catch { return json(res,502,{ok:false}); }
+  }
   if (url.pathname === '/inbox/request' && req.method === 'POST') {
     const data = await readJsonBody(req,res,4096);
     if (data === null) return;

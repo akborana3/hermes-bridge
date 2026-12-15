@@ -12,11 +12,11 @@ install_sdk() {
   return 1
 }
 if [[ ! -x "$ANDROID_HOME/emulator/emulator" ]]; then
-  install_sdk emulator || { echo "::warning::Android emulator unavailable on runner. Device test skipped."; exit 0; }
+  install_sdk emulator || { echo "::warning::Android emulator unavailable on runner. Device test required."; exit 1; }
 fi
 if ! install_sdk "$image"; then
   image='system-images;android-33;google_apis;x86_64'
-  install_sdk "$image" || { echo "::warning::Unable to install Android 13 images. Device test skipped."; exit 0; }
+  install_sdk "$image" || { echo "::warning::Unable to install Android 13 images. Device test required."; exit 1; }
 fi
 export ANDROID_USER_HOME="$HOME/.android"
 export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
@@ -33,20 +33,24 @@ trap 'kill "$pid" 2>/dev/null || true' EXIT
 for n in {1..90}; do
   if ! kill -0 "$pid" 2>/dev/null; then
     tail -40 "$RUNNER_TEMP/avd.log"
-    echo "::warning::Emulator process exited before installation. Device test skipped."
-    exit 0
+    echo "::warning::Emulator process exited before installation. Device test required."
+    exit 1
   fi
   if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
   sleep 2
 done
 if ! adb shell getprop sys.boot_completed | grep -q 1; then
   tail -40 "$RUNNER_TEMP/avd.log"
-  echo "::warning::Emulator failed to boot. Device test skipped."
-  exit 0
+  echo "::warning::Emulator failed to boot. Device test required."
+  exit 1
 fi
 adb shell input keyevent 82
 adb shell wm dismiss-keyguard || true
-adb install Hermes-Bridge.apk
+adb install "$RUNNER_TEMP/old.apk"
+adb shell am start -W -n ai.hermes.bridge.personal/ai.hermes.bridge.ComposeHomeActivity
+sleep 5
+adb shell dumpsys package ai.hermes.bridge.personal | grep 'versionCode=9000 '
+adb install -r Hermes-Bridge.apk
 adb shell am start -W -n ai.hermes.bridge.personal/ai.hermes.bridge.ComposeHomeActivity
 sleep 5
 adb shell pidof ai.hermes.bridge.personal || { adb logcat -d -b crash; exit 1; }
@@ -57,7 +61,8 @@ import sys,re,subprocess,xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1])
 nodes=[el for el in root.iter('node') if el.get("package")=="ai.hermes.bridge.personal"]
 assert nodes, "No active preview window"
-print("Android 13 launched the signed preview")
+assert any('RetentionTest' in el.get("text","") for el in nodes), "Saved chat preview missing"
+print("Android 13 launched the signed preview and retained chat data")
 for el in nodes:
     if el.get("text")=="Hermes":
         a,b,c,d=map(int,re.findall(r'\d+',el.get("bounds")))
@@ -85,10 +90,34 @@ time.sleep(2)
 top=next(x for x in adb('shell','dumpsys','activity','activities').splitlines() if 'topResumedActivity' in x or 'mResumedActivity' in x)
 assert 'ComposeHomeActivity' in top, top
 print('Chat controls removed and phone icon returned to the voice home screen')
+tap(next(n for n in nodes() if n.get("content-desc")=="Settings"))
+time.sleep(2)
+def find(label,tries=6):
+    for _ in range(tries):
+        page=nodes()
+        for n in page:
+            if n.get("text")==label:
+                return n
+        adb('shell','input','swipe','500','1500','500','750','350')
+        time.sleep(.6)
+    raise AssertionError((label,[n.get('text') for n in page if n.get('text')]))
+find('TestProvider')
+print('Retained encrypted provider after version upgrade')
+find('Check update')
+find('Install update')
+tap(find('Relay',1))
+time.sleep(1)
+tap(find('Relay setup guide'))
+time.sleep(1)
+find('Copy prompt',1)
+print('Verified update controls and relay guide')
+adb('shell','input','keyevent','4')
+time.sleep(1)
+tap(find('Phone',1))
+time.sleep(1)
+find('Open Studio',2)
+tap(find('Inbox',1))
+time.sleep(1)
+find('Proactive suggestions',2)
+print('Verified Phone and Inbox tabs')
 PY
-
-adb install -r Hermes-Bridge.apk
-adb shell am start -W -n ai.hermes.bridge.personal/ai.hermes.bridge.ComposeHomeActivity
-sleep 3
-adb shell pidof ai.hermes.bridge.personal
-echo 'Same-signer reinstall passed'

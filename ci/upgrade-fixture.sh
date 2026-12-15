@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Build a disposable lower-version fixture outside the release checkout.
+set -euo pipefail
+unset PREVIEW_KEYSTORE_BASE64 PREVIEW_ALIAS PREVIEW_PASSWORD
+dest="$RUNNER_TEMP/upgrade-fixture"
+mkdir -p "$dest/app"
+cp android/{build.gradle.kts,settings.gradle.kts,gradle.properties} "$dest/"
+cp -r android/gradle "$dest/"
+cp -r android/app/{src,build.gradle.kts} "$dest/app/"
+sed -i 's/versionCode = 10000 + serial \* 100 + attempt/versionCode = 9000/' "$dest/app/build.gradle.kts"
+sed -i '/ChatStore.ensureRelay(this)/a\        ChatRecorder.user(this,"relay","RetentionTest")\n        AiProviders.add(this,AiProviders.Provider("fixture","TestProvider","https://example.invalid/v1","test-only"))' "$dest/app/src/main/java/ai/hermes/bridge/HermesApp.kt"
+gradle -p "$dest" --offline -Ppreview --no-daemon --max-workers=2 assembleRelease

@@ -422,7 +422,7 @@ private fun SettingsScreenPreview() {
                 speakRepliesAloud = true,
                 strictVoice = true,
                 permissions = listOf("Accessibility" to true, "Notifications" to true, "SMS / Call" to false, "Overlay" to false),
-                version = "2.4.0",
+                version = "8.0",
             ),
             onBack = {}, onServerUrlChange = {}, onSaveUrl = {}, onConnect = {}, onDisconnect = {},
             onSetMode = {}, onAddProvider = {}, onSignIn = {}, onCopyAuthLink = {}, onPickModel = {},
@@ -550,7 +550,7 @@ private fun Inbox(state: SettingsUiState, permission: (String)->Unit, relay: ()-
     }
     GroupCard {
         Heading("Browser voice inbox")
-        Hint("No phone number needed. Share a private, one-use link valid for 10 minutes. The browser greets the caller and takes their request. Speech may use the browser’s online service. Only you can submit a task.")
+        Hint("No phone number needed. Share a private, one-use link valid for 10 minutes. The browser greets the caller and takes their request. Callers can opt into AI follow-ups on configured relays. Speech may use the browser’s online service. Only you can submit a task.")
         if (state.connection!="CONNECTED") TextButton(onClick=relay) { Text("Connect relay first") }
         else Button(enabled=!busy,onClick={
             busy=true

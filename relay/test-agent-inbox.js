@@ -15,3 +15,23 @@ test('guest cannot select an action, reuse an invite or submit after expiry',()=
   now+=600000;
   assert.equal(box.take(fresh,'expired'),null);
 });
+
+test('browser AI requires explicit consent, bounds turns and has no tools or relay secrets',async()=>{
+  const env={INBOX_AI:'1',VOICE_API:'https://example.invalid/v1',VOICE_MODEL:'test',VOICE_KEY:'not-real'};
+  let count=0;
+  const box=inbox(Date.now,env,async(url,req)=>{
+    count++;
+    assert.equal(url,'https://example.invalid/v1/chat/completions');
+    assert.equal(JSON.parse(req.body).tools,undefined);
+    assert.equal(req.body.includes('not-real'),false);
+    return {ok:true,json:async()=>({choices:[{message:{content:'When?'}}]})};
+  });
+  const data={code:box.issue(),text:'Meet tomorrow'};
+  assert.equal(await box.ask(data),null);
+  data.consent=true;
+  for(let i=0;i<4;i++) assert.equal(await box.ask(data),'When?');
+  assert.equal(await box.ask(data),null);
+  assert.equal(count,4);
+  assert.equal(box.take(data.code,data.text).action,'guest_request');
+  assert.equal(await box.ask(data),null);
+});

@@ -152,7 +152,7 @@ private fun TopBar(mode: String, onSetMode: (String) -> Unit, onOpenChats: () ->
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text("HERMES  /  7", style = HermesType.monoKicker, color = HermesColor.ink)
+        Text("HERMES  /  8", style = HermesType.monoKicker, color = HermesColor.ink)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier

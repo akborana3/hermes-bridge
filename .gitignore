@@ -33,3 +33,7 @@ Thumbs.db
 
 relay/users.private.json
 relay/private-state/
+
+# Private Personal signing backup
+Hermes-Personal-Signing.txt
+*.p12

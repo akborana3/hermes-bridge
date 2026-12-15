@@ -33,11 +33,34 @@ test('owner text stays literal and relay tokens stay out of the CLI environment'
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'assistant-test-'));
   const old=process.env.PATH;
   t.after(()=>{process.env.PATH=old;fs.rmSync(dir,{recursive:true,force:true})});
-  fs.writeFileSync(path.join(dir,'hermes'),'#!/usr/bin/env node\nconsole.log(JSON.stringify({args:process.argv.slice(2),secret:Boolean(process.env.AGENT_TOKEN||process.env.DEVICE_TOKEN)}))',{mode:0o700});
+  fs.writeFileSync(path.join(dir,'hermes'),'#!/usr/bin/env node\nconsole.log(JSON.stringify({input:require("node:fs").readFileSync(0,"utf8"),args:process.argv.slice(2),secret:Boolean(process.env.AGENT_TOKEN||process.env.DEVICE_TOKEN)}))',{mode:0o700});
   process.env.PATH=dir+':'+old;
   const prompt='hello "literal" $(example)';
   const out=JSON.parse(await reply(prompt));
-  assert.ok(out.args.at(-1).endsWith(prompt));
+  assert.ok(out.input.endsWith(prompt));
+  assert.deepEqual(out.args.slice(-2),['--query-file','-']);
+  assert.equal(out.args.includes(prompt),false);
   assert.equal(out.secret,false);
   assert.equal(out.args[0],'chat');
+});
+
+test('owner tool shortcuts use fixed schemas, no shell, no model and no retries',async()=>{
+  const {phoneTask,respond}=require('./client.cjs');
+  assert.equal(phoneTask('please /phone torch on'),null);
+  assert.equal(phoneTask('/phone terminal uptime').help,true);
+  assert.equal(phoneTask('/phone timer 90000').help,true);
+  assert.equal(phoneTask('/phone torch off; echo test').help,true);
+  assert.deepEqual(phoneTask('/phone open WhatsApp'),{action:'open_app',params:{pkg:'whatsapp'}});
+  let calls=0;
+  const api=async(path,body)=>{
+    calls++;
+    assert.equal(path,'/cmd');
+    if(body.action==='timer') throw Error('timeout');
+    assert.equal(body.action,'health');
+    return {ok:true,result:{battery_pct:73}};
+  };
+  assert.equal(await respond(api,'/phone battery'),'Battery · 73%');
+  assert.match(await respond(api,'/phone timer 45'),/No confirmed result/);
+  assert.equal(await respond(api,'hello',async()=>'/phone torch on'),'/phone torch on');
+  assert.equal(calls,2);
 });

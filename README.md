@@ -1,8 +1,53 @@
-# Hermes Bridge 7.1 · Android preview
+# Hermes Personal · Android 8+
 
-[Get the latest signed APK](https://github.com/akborana3/hermes-bridge/releases/latest) · [Builds](https://github.com/akborana3/hermes-bridge/actions/workflows/android.yml)
+[Latest signed APK](https://github.com/akborana3/hermes-bridge/releases/latest) · [Builds](https://github.com/akborana3/hermes-bridge/actions/workflows/android.yml) · [Hermes Agent setup skill](skills/hermes-bridge/SKILL.md) · [हिन्दी में गाइड](QUICKSTART-HI.md)
 
-Hermes connects an Android phone to an OpenAI-compatible chat model. The preview installs as **Hermes 7.1** (`ai.hermes.bridge.preview71`, Android 8+). It has its own settings, permissions and chat history. Keep your original app installed if you need its data.
+Turn text or speech into a phone task. **Direct** runs shortcuts on the phone and can use an OpenAI-compatible model for multi-step work. **Relay** pairs the main chat with Hermes Agent on your computer. Open **Settings** to choose a mode. A phone provider, a running desktop agent and a web voice relay are independent choices.
+
+**Upgrading from 7.x?** Install Personal once alongside the preview. The old preview used a disposable signing key and a different package ID. Keep it installed for its chat history. Android isolates its files and encrypted provider credentials. Configure the providers once in Personal. Future Personal APKs use the same package and signing certificate. Use **Settings → App updates → Check update → Download update → Install update**. If Android asks for permission, allow this app as a source and return to Install update. The installer should say Update. Do not uninstall or clear storage.
+
+## Start here
+
+| I want to… | Where to go |
+| --- | --- |
+| Chat with my model | Assistant → Direct → Add provider → Choose model |
+| Allow WhatsApp and other apps | Phone → Open Studio → App access, then grant the specific Android permissions you need |
+| Check battery, storage or OS version | Try “battery”, “device info” or “terminal uptime” in Direct. Phone → Local terminal lists the exact read-only commands |
+| Check events or find a place | Try “aaj ka schedule” with Calendar permission, or “Maps New Delhi”. A tool-capable model can prepare event drafts for you to save |
+| Get suggestions without asking | Inbox → Proactive suggestions. Allow alerts, Calendar or Call history as needed |
+| Take requests without buying a number | Connect a relay, then Inbox → Create voice link. Share the link privately |
+| Stop a task | Use the active task controls in the chat menu |
+
+Proactive checks run locally at roughly 15-minute intervals, subject to Android scheduling. They look for a calendar event in the next two hours, unread missed calls within the past day and low free storage. The inbox suggests follow-ups. Alerts omit names and message content. The diagnostic terminal runs only listed system utilities with fixed arguments and a timeout. Direct chat requires review for terminal output. Relay callers cannot access the terminal.
+
+## Prompt to activate your own Hermes relay
+
+Paste this into the Hermes Agent on the computer that will host your relay.
+
+> Set up my personal Hermes Bridge from https://github.com/akborana3/hermes-bridge. Read skills/hermes-bridge/SKILL.md and follow it in the checkout. Reuse my existing configuration. Start the local relay, check authenticated status and give me the exact WSS URL for my approved HTTPS host. If a device token is missing, let me enter it privately on the host. Wait for phone pairing, verify ping and connect the Hermes chat listener. Report relay, phone and agent status separately. Do not expose secrets, open a public port or make real calls or paid test requests.
+
+For manual setup, run these from the checkout root with Node 22+, Bash and OpenSSL. The private token comes from Settings → Relay. Use an HTTPS reverse proxy to forward /phone with WebSocket upgrades and authorization headers to the loopback server. Enter `wss://your-host/phone` and tap **Save & connect**.
+
+```bash
+bridge=skills/hermes-bridge/scripts/bridge.sh
+bash "$bridge" init
+bash "$bridge" start
+bash "$bridge" status
+# Once the phone connects
+bash "$bridge" ping
+# Keep this process running for new Hermes chat replies
+bash "$bridge" listen
+```
+
+The listener uses a configured [Hermes CLI](https://hermesagent.com/docs/reference/cli-commands) for regular chat, with separate text-only turns and no desktop terminal toolset. For a reviewed phone action in Relay chat, try `/phone battery`, `/phone timer 60`, `/phone open WhatsApp` or `/phone help`. These shortcuts go directly to the paired phone. Calendar results from `/phone agenda` go through the relay and display in its local timezone. Provider usage may cost money. See the [setup skill](skills/hermes-bridge/SKILL.md) for private networking, operation and diagnostics.
+
+## Incoming calls and the voice inbox
+
+Android can request that a ringing SIM call be answered on supported phones with **Answer calls** permission. The person using the phone speaks on that call. [Android restricts live call audio capture](https://developer.android.com/media/platform/sharing-audio-input). This app cannot hold an AI conversation on a normal cellular line.
+
+For a number-free alternative, forward /inbox/ and its subpaths over HTTPS to the same relay. A connected phone can create one private invitation at a time. A new link invalidates the previous one. The link expires after ten minutes and accepts one request. The caller can speak in English or Hindi in a compatible browser or type. Browser speech recognition may process audio online. The caller checks the draft and presses **Send for review**. The phone keeps the most recent request locally. Open **Inbox → Review in chat**, check the contents, edit and submit if appropriate. No caller receives phone permissions. A relay acceptance does not prove a task was performed.
+
+Optional spoken follow-up questions use `INBOX_AI=1`, `VOICE_API` (HTTPS base URL ending in /v1), `VOICE_MODEL` and `VOICE_KEY` in the host's private config. Restart the relay after configuring it. The caller explicitly opts in before sending the current draft to the model. Up to four questions per invitation are supported, with no phone tools. Inference can cost money. The inbox works without these options and needs no Twilio account.
 
 ## Personal phone tasks
 
@@ -10,7 +55,7 @@ Open the chat menu **⋮ → Studio** and leave **Chat only** off. The phone ico
 
 - **Call Alex** or **Alex ko call laga** resolves the name in Android contacts. Review the number once. With phone permission Android receives a call request. Without it the dialer opens for manual confirmation. Connection is never inferred.
 - **Find Alex's number** checks saved contacts. If several numbers match, use the full name or international number.
-- **WhatsApp Alex: hello** or **Open WhatsApp search Alex number and message him hello** uses the official [click-to-chat link](https://faq.whatsapp.com/5913398998672934/) after one review. Enable WhatsApp under Studio → App access. Grant Contacts and enable Hermes 7.1 Accessibility for automatic sending. Hermes attempts exactly one Send click for a unique saved name only when WhatsApp exposes a matching title, composer and send control. If those checks fail, inspect the conversation in WhatsApp and send manually if necessary. A click does not confirm delivery. Unsaved numbers and partial names use manual sending.
+- **WhatsApp Alex: hello** or **Open WhatsApp search Alex number and message him hello** uses the official [click-to-chat link](https://faq.whatsapp.com/5913398998672934/) after one review. Enable WhatsApp under Studio → App access. Grant Contacts and enable Hermes Personal Accessibility for automatic sending. Hermes attempts exactly one Send click for a unique saved name only when WhatsApp exposes a matching title, composer and send control. If those checks fail, inspect the conversation in WhatsApp and send manually if necessary. A click does not confirm delivery. Unsaved numbers and partial names use manual sending.
 - Direct mode can navigate recognized search controls in allowed apps and scroll vertically without repeated review. Unrecognized taps and other sensitive actions still require confirmation. Relay commands use a separate policy.
 
 ## First chat
@@ -31,11 +76,11 @@ Direct uses the phone's provider configuration. The default Hermes chat can also
 
 ## Optional relay
 
-Use Node 22 or later. Run `npm ci` in `relay/`. For a single phone supply unique `AGENT_TOKEN`, `DEVICE_TOKEN` and optional `PORT` in the untracked `tokens.env`, then run `npm start`. Copy the device token from Android Settings. Terminate TLS at a reverse proxy, keep the listener private, and forward the Authorization header and WebSocket upgrades. Set the phone's relay URL to the WSS origin and connect. Never put tokens in source control or URLs. The agent uses its own bearer token. The phone uses its device token for the socket, schedules, speech and optional calling.
+Use Node 22 or later. Run `npm ci` in `relay/`. For a single phone supply unique `AGENT_TOKEN`, `DEVICE_TOKEN` and optional `PORT` in the untracked `tokens.env`, then run `npm start`. Copy the device token from Android Settings. Terminate TLS at a reverse proxy, keep the listener private, and forward the Authorization header and WebSocket upgrades. Set the phone relay URL to the WSS address ending in /phone. Never put tokens in source control or URLs. The agent uses its own bearer token. The phone uses its device token for the socket, schedules, speech and optional calling.
 
 For several users run `npm run users`. Set `USERS_FILE` to a private JSON file outside source control, or use `relay/users.private.json`. Use an array of objects, each containing a unique lowercase `id`, integer `port`, phone `device` token and unique `agent` token of at least 32 random characters. Each account runs in a separate process with its own loopback port, WebSocket, pending commands, approvals, history, TTS cache and schedules under `private-state/<id>`. Route a separate TLS hostname to each port. Reconnecting the same profile replaces its previous connection. Run a separate agent for each account. Scheduled prompts are queued on the user's relay. An agent service is required for unattended processing.
 
-## Optional AI voice calls
+## Optional paid outbound AI calls
 
 Disabled by default. The voice bridge uses Twilio outbound calling, speech gathering and an HTTPS chat provider. Configure these environment variables on a private single-user relay, or as fields under each user's `voice` object.
 
@@ -52,6 +97,8 @@ Forward signed POST callbacks under `/voice/turn/` without changing their paths.
 
 Run `gradle -p android -Ppreview testReleaseUnitTest assembleRelease` with Gradle 8.7, JDK 17 and Android SDK 34. For relay tests run `node --test test-agent*.js test-scheduler-store.js test-users.js test-voice.js` inside `relay/` after dependency installation. Calls use mock transports in tests.
 
-Main builds publish a tagged preview with a SHA-256 file after tests, package checks and signature verification. The job downloads the release and compares the hash before deleting earlier managed preview releases and tags. It uploads no separate Actions artifacts and disables Gradle caching.
+The release workflow signs the Personal package `ai.hermes.bridge.personal`. It also builds a disposable lower-version test fixture containing a synthetic chat and provider in a separate directory. The Android 13 test upgrades that app with the real signed APK and checks the chat preview, provider, update controls and setup guide. Only the release APK and SHA-256 checksum are published. The workflow downloads both, verifies the checksum and checks the latest tag before pruning managed older releases. Gradle caching and separate APK artifacts are disabled.
 
-**Signing continuity**. A runner generates a fresh preview signing key when no preview secrets exist. A later preview signed differently requires uninstalling the previous preview, which erases its local data. To keep the same certificate across future builds, configure repository secrets `PREVIEW_KEYSTORE_BASE64`, `PREVIEW_ALIAS` and `PREVIEW_PASSWORD` with a dedicated preview keystore using the same key and store password. Keep your production signing key separate.
+Keep the original Personal signing bundle in a password manager and set it as the single Actions secret `PREVIEW_KEYSTORE_BASE64`. The bundle is a single line with the private store password, a dot and the base64 PKCS12 keystore for alias `personal`. Never commit the bundle or paste it in a chat. The public fingerprint is in `SIGNER.sha256`. A missing or mismatched key blocks publication. Keep the workflow run number increasing. The Android updater checks the release tag, SHA-256, package ID, version code and signing certificate before opening the system installer.
+
+Run `node --test skills/hermes-bridge/scripts/*.test.cjs` from the checkout root after installing relay dependencies for CLI, pairing and simulated phone tests. To configure the original signing bundle from a trusted computer with GitHub CLI access, use `gh secret set PREVIEW_KEYSTORE_BASE64 --repo akborana3/hermes-bridge < Hermes-Personal-Signing.txt`. Keep that file outside the checkout.

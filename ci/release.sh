@@ -5,10 +5,7 @@ tag="v8.0.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
 apk=Hermes-Bridge.apk
 repo="repos/$GITHUB_REPOSITORY"
 [[ "$(gh api "$repo/commits/main" --jq .sha)" == "$GITHUB_SHA" ]] || { echo "Superseded build"; exit 0; }
-if [[ ! -f SIGNER.sha256 ]]; then
-  latest=$(gh api "$repo/releases/latest" --jq .tag_name)
-  [[ "$latest" == v7.1-preview.6.1 ]] || { echo "Bootstrap closed"; exit 1; }
-fi
+[[ -s SIGNER.sha256 ]]
 notes="Hermes Personal for Android. One-time separate install from 7.x. Keep your old app for its private chats and providers. Future Personal releases require this same certificate. Settings includes verified updates, local suggestions, phone tools, relay pairing and a browser voice inbox. SIM calls still use the phone audio path."
 gh release create "$tag" --target "$GITHUB_SHA" --title "Hermes Bridge $tag · Personal" \
   --notes "$notes" --latest "$apk" "$apk.sha256"

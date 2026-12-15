@@ -77,6 +77,12 @@ class ComposeChatActivity : ComponentActivity() {
                     sessionThread = if (threadId!="relay" || AiProviders.getMode(this)==AiProviders.MODE_DIRECT) threadId else null,
                     onApproveSession = { id -> resolve(id,true,true) },
                     controls = {
+                        val last=messages.lastOrNull() as? ChatMessage.Assistant
+                        if (draft.isBlank() && attachment==null && !awaiting && last!=null && last.text.startsWith("Pending ·") &&
+                            last.text.endsWith("Use Retry to resume this task.") &&
+                            (threadId!="relay" || AiProviders.getMode(this)==AiProviders.MODE_DIRECT)) {
+                            androidx.compose.material3.TextButton(onClick={submit("retry")}) { androidx.compose.material3.Text("Retry pending task") }
+                        }
                         if (ActionGate.sessionOn(threadId)) androidx.compose.material3.TextButton(onClick={ActionGate.endSession(threadId)}) {
                             androidx.compose.material3.Text("Session approved  ·  End now",color=ai.hermes.bridge.ui.theme.HermesColor.warm)
                         }

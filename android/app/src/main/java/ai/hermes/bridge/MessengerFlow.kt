@@ -90,7 +90,8 @@ internal class MessengerFlow(private val task:NativeTask) {
         check(node.performAction(Node.ACTION_SET_TEXT,bundle)) { "App did not accept typing." }
     }
     private fun Screen.result():Node? {
-        val matches=nodes.filter { !top(it) && it.matchesName() }
+        val search=searchField() ?: return null
+        val matches=nodes.filter { it.bounds().centerY()>search.bounds().bottom && it.matchesName() }
         check(matches.size<=1) { "Multiple matches. Open the right chat manually and retry." }
         return matches.singleOrNull()
     }
@@ -108,7 +109,7 @@ internal class MessengerFlow(private val task:NativeTask) {
             click(back ?: error(manual))
             view=waitFor(manual) { it.composer()==null && it.searchButton()!=null }
         }
-        if(view.title()==null) {
+        if(view.title()==null || view.searchField()!=null || view.composer()==null) {
             if(view.searchField()==null) {
                 click(view.searchButton() ?: error(manual))
                 view=waitFor(manual) { it.searchField()!=null }
@@ -129,7 +130,11 @@ internal class MessengerFlow(private val task:NativeTask) {
         val body=task.draft
         if(body!=null) {
             val field=view.composer() ?: error(manual)
-            if(field.value()!=body) fill(field,body)
+            when(MessengerLabels.draft(field.value(),body)) {
+                MessengerLabels.Draft.WRITE -> fill(field,body)
+                MessengerLabels.Draft.PRESERVE -> error("Existing draft preserved. Check the chat before retrying.")
+                MessengerLabels.Draft.VERIFY -> Unit
+            }
             waitFor("Could not verify the draft. Check the chat before retrying.") {
                 it.title()!=null && it.composer()?.value()==body
             }

@@ -6,7 +6,7 @@ apk=Hermes-Bridge.apk
 repo="repos/$GITHUB_REPOSITORY"
 [[ "$(gh api "$repo/commits/main" --jq .sha)" == "$GITHUB_SHA" ]] || { echo "Superseded build"; exit 0; }
 [[ -s SIGNER.sha256 ]]
-notes="Install over Hermes Personal. Home → Phone calls offers SIM calling and supported WhatsApp and Telegram buttons. Answer manually when available. Live spoken replies require a second Android near a speakerphone and an AI provider. No browser invitation. Direct chat adds local Telegram draft verification, fewer activity cards, pending-task recovery and bounded 429/503 retries. Real messenger UIs and call audio need device testing."
+notes="Install over Hermes Personal. Home → Phone calls offers SIM calling and supported WhatsApp and Telegram buttons. Answer manually or arm a single 60-second answer window while the screen is in focus. Live spoken replies require a second Android near a speakerphone and an AI provider. No browser invitation. Direct chat adds local Telegram draft verification, fewer activity cards, pending-task recovery and bounded 429/503 retries. Real messenger UIs and call audio need device testing."
 gh release create "$tag" --target "$GITHUB_SHA" --title "Hermes Bridge $tag · Personal" \
   --notes "$notes" --latest "$apk" "$apk.sha256"
 dir="$(mktemp -d)"

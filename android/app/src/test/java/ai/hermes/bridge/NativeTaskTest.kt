@@ -14,6 +14,9 @@ class NativeTaskTest {
         assertFalse(MessengerLabels.matches("Testing Userbot and Agent Group 2",task.who,true))
         assertFalse(MessengerLabels.matches("Somebody else, "+task.who,task.who,false))
         assertNull(NativeTask.parse("open Telegram and search Alex and send hello"))
+        assertEquals(MessengerLabels.Draft.PRESERVE,MessengerLabels.draft("mine","hello"))
+        assertEquals(MessengerLabels.Draft.WRITE,MessengerLabels.draft("","hello"))
+        assertEquals(MessengerLabels.Draft.VERIFY,MessengerLabels.draft("hello","hello"))
         assertEquals(ApprovalPolicy.Risk.ROUTINE,ApprovalPolicy.risk(task.action))
     }
     @Test fun nativeCallRouting() {
@@ -37,5 +40,16 @@ class NativeTaskTest {
         assertEquals(20,Routing.delay(429,"2"))
         assertNull(Routing.delay(429,"50"))
         assertNull(Routing.delay(403,null))
+    }
+    @Test fun oneCallOnlyWithinWindow() {
+        val grant=AnswerWindow("Telegram",100,200)
+        assertTrue(grant.active("Telegram",60099))
+        assertFalse(grant.active("Telegram",60100))
+        assertFalse(grant.active("WhatsApp",110))
+        assertFalse(AnswerWindow.eligible(100,200,"Voice call",false))
+        assertFalse(AnswerWindow.eligible(201,200,"Video call",false))
+        assertFalse(AnswerWindow.eligible(201,200,"Incoming call",null))
+        assertTrue(AnswerWindow.eligible(201,200,"Incoming voice call",null))
+        assertFalse(AnswerWindow.eligible(201,200,"Incoming voice call",true))
     }
 }

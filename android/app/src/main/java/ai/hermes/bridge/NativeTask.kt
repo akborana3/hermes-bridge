@@ -34,11 +34,29 @@ internal data class NativeTask(val app:String, val who:String, val draft:String?
 }
 
 internal object MessengerLabels {
+    enum class Draft { WRITE, PRESERVE, VERIFY }
+    fun draft(existing:String,requested:String)=when {
+        existing==requested -> Draft.VERIFY
+        existing.isEmpty() -> Draft.WRITE
+        else -> Draft.PRESERVE
+    }
     fun matches(label:String,who:String,header:Boolean):Boolean {
         val s=label.trim().replace(Regex("""(?i)^(?:group|group chat|private chat|contact|समूह)[.:,]\s+"""),"")
         if(s.equals(who,true)) return true
         if(header) return s.substringBefore('\n').equals(who,true) ||
             (s.startsWith(who+", ",true) && Regex("""(?i)^(?:online|last seen .+|[\d,]+ (?:members|subscribers).*)$""").matches(s.drop(who.length+2)))
         return s.startsWith(who+"\n",true) || s.startsWith(who+", ",true) || s.startsWith(who+". ",true)
+    }
+}
+
+internal data class AnswerWindow(val channel:String,val start:Long,val since:Long) {
+    fun active(selected:String,now:Long)=channel==selected && now-start in 0L..59999L
+    companion object {
+        fun eligible(posted:Long,since:Long,label:String,video:Boolean?):Boolean {
+            if(video==true || label.contains("video",true) || label.contains("वीडियो")) return false
+            if(since==0L) return true
+            return posted>since && (video==false ||
+                Regex("""(?i)voice call|audio call|वॉइस कॉल|ऑडियो कॉल""").containsMatchIn(label))
+        }
     }
 }

@@ -18,7 +18,7 @@ class NotificationCatcher : NotificationListenerService() {
 
         fun isConnected(): Boolean = instance != null
 
-        private fun ringing(pkg:String):Pair<String,android.app.PendingIntent>? {
+        private fun ringing(pkg:String,newerThan:Long):Pair<String,android.app.PendingIntent>? {
             val service=instance ?: return null
             if(pkg !in setOf("org.telegram.messenger","com.whatsapp") ||
                 !ActionGate.appEnabled(service,pkg,notification=true)) return null
@@ -26,6 +26,10 @@ class NotificationCatcher : NotificationListenerService() {
                 it.packageName==pkg && it.notification.category==android.app.Notification.CATEGORY_CALL
             }
             val current=candidates.singleOrNull() ?: return null
+            val extras=current.notification.extras
+            val label=listOf("android.title","android.text","android.subText").joinToString(" ") { extras.getCharSequence(it)?.toString().orEmpty() }
+            if(!AnswerWindow.eligible(current.postTime,newerThan,label,
+                if(extras.containsKey("android.callIsVideo")) extras.getBoolean("android.callIsVideo") else null)) return null
             val action=current.notification.actions?.singleOrNull {
                 it.title?.toString()?.trim()?.lowercase() in setOf("answer","accept","answer call","accept call","जवाब दें","स्वीकार करें","कॉल उठाएँ") &&
                     it.actionIntent?.creatorPackage==pkg && it.remoteInputs.isNullOrEmpty()
@@ -33,13 +37,13 @@ class NotificationCatcher : NotificationListenerService() {
             return (current.key+"@"+current.postTime) to (action.actionIntent ?: return null)
         }
 
-        internal fun answerButton(pkg:String):(() -> Boolean)? {
-            val expected=runCatching { ringing(pkg) }.getOrNull() ?: return null
+        internal fun answerButton(pkg:String,newerThan:Long=0):(() -> Boolean)? {
+            val expected=runCatching { ringing(pkg,newerThan) }.getOrNull() ?: return null
             return {
                 runCatching {
                     val svc=requireNotNull(instance)
                     check(!ActionGate.paused.value && svc.getSystemService(android.app.KeyguardManager::class.java)?.isDeviceLocked!=true)
-                    check(ringing(pkg)==expected)
+                    check(ringing(pkg,newerThan)==expected)
                     expected.second.send()
                     true
                 }.getOrDefault(false)

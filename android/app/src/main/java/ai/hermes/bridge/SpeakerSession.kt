@@ -18,12 +18,16 @@ import org.json.JSONObject
 
 /** Foreground, half-duplex speakerphone helper. Never connects a caller to the phone agent. */
 internal class SpeakerSession(private val host:Activity) {
-    var active by mutableStateOf(false); private set
-    var awaiting by mutableStateOf(false); private set
+    var active by mutableStateOf(false)
+        private set
+    var awaiting by mutableStateOf(false)
+        private set
     var status by mutableStateOf("Introduce the AI first. Wait for the caller’s permission.")
         private set
-    var last by mutableStateOf(""); private set
-    var request by mutableStateOf(""); private set
+    var last by mutableStateOf("")
+        private set
+    var request by mutableStateOf("")
+        private set
     private var generation=0
     private var locale=Locale("hi","IN")
     private var turns=0

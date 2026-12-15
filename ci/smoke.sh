@@ -118,6 +118,7 @@ assert not any(n.get('content-desc')=='Expand steps' for n in screen)
 screen=send('retry')
 assert any('Enable Accessibility' in n.get('text','') for n in screen), [n.get('text') for n in screen]
 assert not any('agenda' in n.get('text','').lower() for n in screen)
+assert any('Retry pending task' in n.get('text','') for n in screen)
 print('Verified greeting without plans and encrypted Telegram retry across upgrade without calendar or API')
 
 tap(next(n for n in screen if n.get('content-desc')=='Call assistant'))

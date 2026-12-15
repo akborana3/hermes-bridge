@@ -22,6 +22,7 @@ import kotlinx.coroutines.delay
 class CallDeskActivity : ComponentActivity() {
     private lateinit var speaker:SpeakerSession
     private var revision by mutableIntStateOf(0)
+    private var armed by mutableStateOf<AnswerWindow?>(null)
     private var note by mutableStateOf("")
     override fun onCreate(b:Bundle?) {
         super.onCreate(b)
@@ -39,7 +40,7 @@ class CallDeskActivity : ComponentActivity() {
                         }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             FilterChip(!voice,{speaker.stop();voice=false},{Text("This phone")})
-                            FilterChip(voice,{voice=true},{Text("Second phone")})
+                            FilterChip(voice,{armed=null;voice=true},{Text("Second phone")})
                         }
                         key(revision) { if(voice) speakerPanel() else calls() }
                     }
@@ -65,7 +66,7 @@ class CallDeskActivity : ComponentActivity() {
         panel("Start a voice call") {
             Row(horizontalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.fillMaxWidth()) {
                 listOf("SIM","WhatsApp","Telegram").forEach { name ->
-                    FilterChip(channel==name,{channel=name},{Text(name,style=T.label)})
+                    FilterChip(channel==name,{armed=null;channel=name},{Text(name,style=T.label)})
                 }
             }
             val app=channel!="SIM"
@@ -76,7 +77,7 @@ class CallDeskActivity : ComponentActivity() {
             if(app && !BridgeAccessibilityService.isConnected()) {
                 TextButton(onClick={startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}) { Text("Enable Accessibility") }
             }
-            Button(enabled=direct && target.isNotBlank(),onClick={
+            Button(enabled=armed==null && direct && target.isNotBlank(),onClick={
                 val name=target.trim()
                 val command=if(app) channel+" call "+name else "Call "+name
                 val valid=if(app) NativeTask.parse(command)==NativeTask(channel.lowercase(),name)
@@ -91,6 +92,7 @@ class CallDeskActivity : ComponentActivity() {
             if(!AssistantTools.allowed(this@CallDeskActivity,Manifest.permission.ANSWER_PHONE_CALLS)) {
                 TextButton(onClick={requestPermissions(arrayOf(Manifest.permission.ANSWER_PHONE_CALLS),11)}) { Text("Enable SIM answering") }
             } else OutlinedButton(onClick={
+                armed=null
                 answerNote=runCatching {
                     check(!ActionGate.paused.value)
                     requireNotNull(getSystemService(android.telecom.TelecomManager::class.java)).acceptRingingCall()
@@ -109,12 +111,72 @@ class CallDeskActivity : ComponentActivity() {
                 }
             }
             incoming.forEach { (app,answer) ->
-                Button(onClick={answerNote=if(answer()) "Answer requested in "+app else "Call changed. Use the call screen."}) { Text("Answer "+app) }
+                Button(onClick={armed=null;answerNote=if(answer()) "Answer requested in "+app else "Call changed. Use the call screen."}) { Text("Answer "+app) }
             }
             if(answerNote.isNotBlank()) Text(answerNote,style=T.label,color=C.warm)
         }
+        panel("Answer once") {
+            val sim=channel=="SIM"
+            val access=if(sim) android.os.Build.VERSION.SDK_INT>=31 && AssistantTools.allowed(this@CallDeskActivity,Manifest.permission.READ_PHONE_STATE) &&
+                AssistantTools.allowed(this@CallDeskActivity,Manifest.permission.ANSWER_PHONE_CALLS)
+                else NotificationCatcher.isConnected() && ActionGate.appEnabled(this@CallDeskActivity,Integrations.packageFor(channel),notification=true)
+            val arm=armed
+            var remaining by remember { mutableIntStateOf(60) }
+            var info by remember { mutableStateOf("") }
+            help("Keep this page open and unlocked. The next supported "+channel+" call from any caller can hear the room. This expires after 60 seconds. The assistant speaks only from a second phone.")
+            if(sim && android.os.Build.VERSION.SDK_INT<31) help("SIM auto-answer requires Android 12 or later.")
+            else if(!access && sim) TextButton(onClick={
+                requestPermissions(arrayOf(Manifest.permission.READ_PHONE_STATE,Manifest.permission.ANSWER_PHONE_CALLS),13)
+            }) { Text("Enable phone state and answering") }
+            else if(!access) help("Enable notification access and select "+channel+" in Studio.")
+            else if(arm==null) OutlinedButton(enabled=!ActionGate.paused.value,onClick={
+                info=""
+                if(sim && simState()!=android.telephony.TelephonyManager.CALL_STATE_IDLE)
+                    info="Phone is busy or SIM state unavailable."
+                else if(!sim && NotificationCatcher.answerButton(Integrations.packageFor(channel))!=null)
+                    info="Already ringing. Use Answer above."
+                else {
+                    remaining=60
+                    armed=AnswerWindow(channel,android.os.SystemClock.elapsedRealtime(),System.currentTimeMillis())
+                }
+            }) { Text("Auto-answer next "+channel+" call") }
+            else {
+                Button(onClick={armed=null;info="Cancelled."}) { Text("Cancel auto-answer · "+remaining+"s") }
+                LaunchedEffect(arm) {
+                    while(armed===arm) {
+                        val now=android.os.SystemClock.elapsedRealtime()
+                        if(!arm.active(channel,now) || !hasWindowFocus() || ActionGate.paused.value ||
+                            getSystemService(android.app.KeyguardManager::class.java)?.isDeviceLocked==true) {
+                            armed=null
+                            info="Auto-answer ended."
+                            break
+                        }
+                        remaining=60-((now-arm.start)/1000).toInt()
+                        val accept=if(sim) null else NotificationCatcher.answerButton(Integrations.packageFor(channel),arm.since)
+                        if(accept!=null || sim && simState()==android.telephony.TelephonyManager.CALL_STATE_RINGING) {
+                            armed=null
+                            val sent=accept?.invoke() ?: runCatching {
+                                check(sim && simState()==android.telephony.TelephonyManager.CALL_STATE_RINGING)
+                                requireNotNull(getSystemService(android.telecom.TelecomManager::class.java))
+                                    .acceptRingingCall(android.telecom.VideoProfile.STATE_AUDIO_ONLY)
+                                true
+                            }.getOrDefault(false)
+                            info=if(sent) "Answer requested once. Check the call screen." else "Could not answer. Check the call screen."
+                            break
+                        }
+                        delay(500)
+                    }
+                }
+            }
+            if(info.isNotEmpty()) Text(info,style=T.label,color=C.warm)
+        }
         help("Android keeps live call audio in the calling app. For spoken replies, turn on speakerphone and open Second phone on another Android nearby.")
     }
+    @Suppress("DEPRECATION")
+    private fun simState()=runCatching {
+        val service=requireNotNull(getSystemService(android.telephony.TelephonyManager::class.java))
+        if(android.os.Build.VERSION.SDK_INT>=31) service.callStateForSubscription else null
+    }.getOrNull()
     @Composable private fun speakerPanel() {
         val active=speaker.active
         val provider=AiProviders.getActive(this)
@@ -148,6 +210,6 @@ class CallDeskActivity : ComponentActivity() {
         }
     }
     override fun onResume(){super.onResume();revision++}
-    override fun onPause(){speaker.stop();super.onPause()}
+    override fun onPause(){armed=null;speaker.stop();super.onPause()}
     override fun onDestroy(){speaker.release();super.onDestroy()}
 }

@@ -4,21 +4,21 @@
 
 Turn text or speech into a phone task. **Direct** runs shortcuts on the phone and can use an OpenAI-compatible model for multi-step work. **Relay** pairs the main chat with Hermes Agent on your computer. Open **Settings** to choose a mode. A phone provider, a running desktop agent and a web voice relay are independent choices.
 
-**Upgrading from 7.x?** Install Personal once alongside the preview. The old preview used a disposable signing key and a different package ID. Keep it installed for its chat history. Android isolates its files and encrypted provider credentials. Configure the providers once in Personal. Future Personal APKs use the same package and signing certificate. Use **Settings → App updates → Check update → Download update → Install update**. If Android asks for permission, allow this app as a source and return to Install update. The installer should say Update. Do not uninstall or clear storage.
+**Upgrading from 7.x?** Install Personal once alongside the preview. The old preview used a disposable signing key and a different package ID. Keep it installed for its chat history. Android isolates its files and encrypted provider credentials. Configure the providers once in Personal. Future Personal APKs use the same package and signing certificate. Use **Settings → Assistant → App updates → Check update → Download update → Install update**. If Android asks for permission, allow this app as a source and return to Install update. The installer should say Update. Do not uninstall or clear storage.
 
 ## Start here
 
 | I want to… | Where to go |
 | --- | --- |
 | Chat with my model | Assistant → Direct → Add provider → Choose model |
-| Allow WhatsApp and other apps | Phone → Open Studio → App access, then grant the specific Android permissions you need |
+| Allow WhatsApp and other apps | Settings → Phone → Accessibility. To limit access, turn on Only selected apps in Studio |
 | Check battery, storage or OS version | Try “battery”, “device info” or “terminal uptime” in Direct. Phone → Local terminal lists the exact read-only commands |
 | Check events or find a place | Try “aaj ka schedule” with Calendar permission, or “Maps New Delhi”. A tool-capable model can prepare event drafts for you to save |
 | Get suggestions without asking | Inbox → Proactive suggestions. Allow alerts, Calendar or Call history as needed |
 | Take requests without buying a number | Connect a relay, then Inbox → Create voice link. Share the link privately |
 | Stop a task | Use the active task controls in the chat menu |
 
-Proactive checks run locally at roughly 15-minute intervals, subject to Android scheduling. They look for a calendar event in the next two hours, unread missed calls within the past day and low free storage. The inbox suggests follow-ups. Alerts omit names and message content. The diagnostic terminal runs only listed system utilities with fixed arguments and a timeout. Direct chat requires review for terminal output. Relay callers cannot access the terminal.
+Proactive checks run locally at roughly 15-minute intervals, subject to Android scheduling. They look for a calendar event in the next two hours, unread missed calls within the past day and low free storage. The inbox suggests follow-ups. Alerts omit names and message content. The diagnostic terminal runs only listed read-only utilities with fixed arguments and a timeout. Direct can run those diagnostics without an approval card. Relay callers cannot access the terminal.
 
 ## Prompt to activate your own Hermes relay
 
@@ -53,10 +53,17 @@ Optional spoken follow-up questions use `INBOX_AI=1`, `VOICE_API` (HTTPS base UR
 
 Open the chat menu **⋮ → Studio** and leave **Chat only** off. The phone icon beside the profile goes back to the main voice page. Voice sessions, Studio, and active task controls live in the menu. Direct mode can run the following patterns locally even without a tool-capable provider.
 
-- **Call Alex** or **Alex ko call laga** resolves the name in Android contacts. Review the number once. With phone permission Android receives a call request. Without it the dialer opens for manual confirmation. Connection is never inferred.
+- **Call Alex** or **Alex ko call laga** resolves the name in Android contacts. Review the number once with default approvals. With phone permission Android receives a call request. Without it the dialer opens for manual confirmation. Connection is never inferred.
 - **Find Alex's number** checks saved contacts. If several numbers match, use the full name or international number.
-- **WhatsApp Alex: hello** or **Open WhatsApp search Alex number and message him hello** uses the official [click-to-chat link](https://faq.whatsapp.com/5913398998672934/) after one review. Enable WhatsApp under Studio → App access. Grant Contacts and enable Hermes Personal Accessibility for automatic sending. Hermes attempts exactly one Send click for a unique saved name only when WhatsApp exposes a matching title, composer and send control. If those checks fail, inspect the conversation in WhatsApp and send manually if necessary. A click does not confirm delivery. Unsaved numbers and partial names use manual sending.
-- Direct mode can navigate recognized search controls in allowed apps and scroll vertically without repeated review. Unrecognized taps and other sensitive actions still require confirmation. Relay commands use a separate policy.
+- **WhatsApp Alex: hello** or **Open WhatsApp search Alex number and message him hello** uses the official [click-to-chat link](https://faq.whatsapp.com/5913398998672934/) after review by default. If you restrict Studio to selected apps, include WhatsApp. Grant Contacts and enable Hermes Personal Accessibility for automatic sending. Hermes attempts exactly one Send click for a unique saved name only when WhatsApp exposes a matching title, composer and send control. If those checks fail, inspect the conversation in WhatsApp and send manually if necessary. A click does not confirm delivery. Unsaved numbers and partial names use manual sending.
+- Direct mode can navigate recognized app controls, search, scroll and type a draft without stopping at each step. Unknown screen targets may still need review. Hermes checks the current app and screen target again before acting.
+
+## Approvals while using another app
+
+1. In **Settings → Phone**, enable Accessibility. Tap **Enable approval pop-ups** and allow Hermes to display over other apps. With **Show alerts** enabled, a notification can bring you back to the chat if Android blocks the pop-up.
+2. By default, check the recipient and content before actions such as sending a message or starting a call. Choose **Allow** or **Deny** over the current app. A visible chat displays its review card there instead.
+3. For a trusted task, select **⋮ → Approve all** in a Direct chat, or tick the box on an eligible review before allowing it. During this session, calls, outgoing messages and other eligible actions in that chat can run without further confirmation. Stay with the phone. Tap **End now** in chat to revoke this early.
+4. The grant lasts up to 15 minutes. App switching keeps it active. Closing the chat, opening a different chat, pausing, stopping, changing mode or turning the screen off cancels it. Relay commands never inherit Direct approval. Paid AI calls, sensitive data reads, screenshots, file writes/deletions, scheduling changes and recognized payment or security controls keep separate checks. Password fields and protected packages are excluded. Screen classification relies on labels supplied by other apps and can miss unfamiliar controls.
 
 ## First chat
 
@@ -69,8 +76,8 @@ Direct uses the phone's provider configuration. The default Hermes chat can also
 
 ## Control and privacy
 
-* Grant only the Android permissions you need. Studio app access starts empty. Allow a specific package before launching it, reading its visible screen or including its notifications. Supported text drafts open a share target for the user to finish. For media sharing use **Photo** in Studio, choose the image and finish in the target app. Notification replies require a reply action from the source app.
-* Direct and relay commands use local review for calls, SMS, file operations, sensitive data requests, screen actions and schedule changes. Open the corresponding chat for approvals. An external approval card cannot authorize a local command. Review the app, recipient and contents. Pause holds direct processing between steps. Stop cancels pending approvals and model work. Actions already submitted to Android or a calling service cannot be undone by Stop.
+* Grant only the Android permissions you need. With Accessibility connected, **Only selected apps** is off by default. Existing app selections are kept. Enable the switch to restrict navigation to the selection. Notification access always uses selected packages. Supported text drafts open a share target for the user to finish. For media sharing use **Photo** in Studio, choose the image and finish in the target app. Notification replies require a reply action from the source app.
+* Review settings apply to each Direct chat. A relay requires its own approval for phone commands. An external approval card cannot authorize a local command. Review the app, recipient and contents. Pause holds direct processing between steps. Stop cancels pending approvals and model work. Actions already submitted to Android or a calling service cannot be undone by Stop.
 * Android Keystore protects provider credentials and settings. Chats and action details live in the app's private SQLite database. Screen and tool results may contain private information. Only enable trusted providers and apps. Speech processing may use network services. Network read-aloud can use the configured relay and its voice provider.
 * Saved memory is explicit. Edit or forget it in Studio. Clearing messages keeps your notes. Deleting a bot removes its notes and workflows.
 

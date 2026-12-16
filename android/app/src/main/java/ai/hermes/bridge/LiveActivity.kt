@@ -122,6 +122,26 @@ class LiveActivity:ComponentActivity() {
                 }
             }
         }
+        if(access && !chatOnly && AiProviders.getMode(this)==AiProviders.MODE_DIRECT) panel("Hands-free · 2 minutes") {
+            hint("Start only in a private place. Nearby voices can trigger commands. Say “Hermes” before each request. Android speech recognition may use online services unless on-device speech is selected.")
+            hint("Try “Hermes scroll down” or “Hermes pause”. A supported app can open as you say “Hermes open Telegram and search …”. Other instructions appear for review. Say “stop” to end.")
+            val required=mutableListOf(android.Manifest.permission.RECORD_AUDIO)
+            if(android.os.Build.VERSION.SDK_INT>=33) required.add(android.Manifest.permission.POST_NOTIFICATIONS)
+            val missing=required.filter { !AssistantTools.allowed(this@LiveActivity,it) }
+            when {
+                HandsFreeService.live() -> control("Stop listening") { HandsFreeService.end();tick++ }
+                missing.isNotEmpty() -> control("Allow microphone and alerts") {requestPermissions(missing.toTypedArray(),62)}
+                else -> control("Start hands-free",!ActionGate.paused.value && !PhoneAgent.running) {
+                    ActionGate.endSession()
+                    if(LiveBubble.start(this@LiveActivity,thread)) {
+                        runCatching {
+                            startForegroundService(Intent(this@LiveActivity,HandsFreeService::class.java).setAction("listen").putExtra("thread",thread))
+                            moveTaskToBack(true)
+                        }.onFailure {LiveBubble.close();toast("Voice service unavailable.")}
+                    } else toast("Check Accessibility.")
+                }
+            }
+        }
         panel("Try a command") {
             hint("“Scroll down” · “Back” · “Tap Search” · “Type hello”")
             hint("“Guide Search” highlights a unique visible button without tapping it. For a correction, tap Live while a task is running, then replace the instruction.")

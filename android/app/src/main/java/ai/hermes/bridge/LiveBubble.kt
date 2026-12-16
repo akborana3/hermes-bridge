@@ -36,6 +36,7 @@ internal object LiveBubble {
     private fun remove(view:View?) { if(view!=null) runCatching { manager?.removeViewImmediate(view) } }
     fun close() {
         if(Looper.myLooper()!=Looper.getMainLooper()) { ui.post { close() }; return }
+        HandsFreeService.end()
         bound=null
         teachUntil=0L
         previousTap=0
@@ -98,6 +99,7 @@ internal object LiveBubble {
             if(SystemClock.elapsedRealtime()>=until || !BridgeAccessibilityService.isConnected() ||
                 Prefs.accessibilityPaused(b.context)) { close();return }
             b.text=when {
+                HandsFreeService.live() -> "● Mic on"
                 teaching() -> "● Teach"
                 ActionGate.paused.value -> "Ⅱ Paused"
                 PhoneAgent.running -> "● Working"
@@ -128,6 +130,7 @@ internal object LiveBubble {
             }
             fun open(voice:Boolean=false,tasks:Boolean=false) {
                 if(bound!=thread) return
+                HandsFreeService.end()
                 val cls=if(tasks) LiveActivity::class.java else LivePromptActivity::class.java
                 runCatching { svc.startActivity(Intent(svc,cls).putExtra("thread",thread).putExtra("voice",voice)
                     .putExtra("target",BridgeAccessibilityService.foreground()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)) }

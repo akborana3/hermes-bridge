@@ -4,9 +4,10 @@
 
 1. पुराने Personal APK के ऊपर Update करें। पुराने updater के लिए GitHub tag अभी भी v8.0 से शुरू होता है।
 2. **Direct → Live & tasks → Start live session** में Accessibility चालू करें। फिर Telegram जैसे app में जाएँ। Live पर tap से लिखें, hold से बोलें, बाएँ या दाएँ swipe से Tasks खोलें। दो tap से तुरंत रोकें।
-3. **Guide Search** बटन दिखाता है। **Tap Search** उसे दबाता है। **Type hello** पहले से चुने हुए field का text बदलता है। इन commands के लिए मॉडल नहीं चाहिए।
-4. चलते काम को बदलने के लिए Live दबाएँ। **Tasks** में अधूरे और नए काम अलग रहते हैं। अगला काम चुनकर चलाएँ। **Teach one tap** सिर्फ़ अगला navigation button सीखता है। हर step के लिए इसे फिर से दबाएँ और **Teach** में जाँचकर save करें।
-5. **Setup** में offline speech, app की preferences, fast model और रोज़ का local summary चुनें। हर model test एक API request भेजता है और खर्च हो सकता है। हमेशा mic या screen video चालू नहीं रहता।
+3. **Start hands-free** से दो मिनट तक छोटे voice commands दे सकते हैं। शांत और निजी जगह में इस्तेमाल करें। पास के लोग भी command दे सकते हैं। “Hermes scroll down” या “Hermes pause” बोलें। “Stop” से रोकें।
+4. **Guide Search** बटन दिखाता है। **Tap Search** उसे दबाता है। **Type hello** पहले से चुने हुए field का text बदलता है। इन commands के लिए मॉडल नहीं चाहिए।
+5. चलते काम को बदलने के लिए Live दबाएँ। **Tasks** में अधूरे और नए काम अलग रहते हैं। अगला काम चुनकर चलाएँ। **Teach one tap** सिर्फ़ अगला navigation button सीखता है। हर step के लिए इसे फिर से दबाएँ और **Teach** में जाँचकर save करें।
+6. **Setup** में offline speech, app की preferences, fast model और रोज़ का local summary चुनें। हर model test एक API request भेजता है और खर्च हो सकता है। हमेशा mic या screen video चालू नहीं रहता।
 
 
 [नया APK](https://github.com/akborana3/hermes-bridge/releases/latest) · [Relay का setup prompt](README.md#prompt-to-activate-your-own-hermes-relay)

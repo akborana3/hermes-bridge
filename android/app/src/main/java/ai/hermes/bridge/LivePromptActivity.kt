@@ -50,6 +50,7 @@ class LivePromptActivity:ComponentActivity(),RecognitionListener {
         if(!LiveBubble.active(thread)) { finish();return }
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.WRAP_CONTENT)
+        line=intent.getStringExtra("command").orEmpty()
         wasRunning=PhoneAgent.running && ChatState.runThread==thread
         wasPaused=ActionGate.paused.value
         if(wasRunning) ActionGate.paused.value=true

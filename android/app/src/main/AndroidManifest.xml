@@ -65,6 +65,7 @@
         <activity android:name=".ComposeSettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ComposeBotProfileActivity" android:exported="false" />
         <service android:name=".CaptureService" android:exported="false" android:foregroundServiceType="mediaProjection" />
+        <service android:name=".HandsFreeService" android:exported="false" android:foregroundServiceType="microphone" />
         <service android:name=".MicrophoneService" android:exported="false" android:foregroundServiceType="microphone" />
         <service android:name=".FloatingBubbleService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Shows a floating activity bubble while the agent works outside the app" />

@@ -54,3 +54,19 @@ internal object EngineRules {
         }
     }
 }
+
+/** The short voice window requires an address on every turn. No deferred sends from partial phrases. */
+internal object VoiceCommand {
+    private val address=Regex("""(?i)^(?:hey\s+)?(?:hermes|hermis|हर्मीस|हर्मेस)[,\s]+(.+)$""")
+    fun body(raw:String)=address.matchEntire(raw.trim())?.groupValues?.get(1)?.trim()
+    fun opening(s:String):String? {
+        val q=body(s) ?: return null
+        return Regex("""(?i)^open\s+(telegram|whatsapp|youtube|instagram|chrome)\s+and\s+(?:search|find|look|scroll)\b.*$""")
+            .matchEntire(q)?.groupValues?.get(1)?.lowercase()
+    }
+    fun local(command:String):Boolean {
+        val simple=Instant.parse(command)
+        if(simple!=null) return simple.action in setOf("scroll","press_key","guide")
+        return LocalShortcut.parse(command)?.name in setOf("open_app","device_info","health")
+    }
+}

@@ -39,4 +39,15 @@ class LiveRulesTest {
         assertEquals(ApprovalPolicy.Risk.ALWAYS,ApprovalPolicy.risk("tap_node",target=ApprovalPolicy.Risk.ALWAYS))
         assertEquals(ApprovalPolicy.Risk.BLOCK,ApprovalPolicy.risk("tap_node",target=ApprovalPolicy.Risk.BLOCK))
     }
+    @Test fun voiceOnlyStartsNonCommittingSteps() {
+        assertNull(VoiceCommand.opening("Open Telegram and search Deep"))
+        assertNull(VoiceCommand.opening("Hermes open Telegram and send"))
+        assertNull(VoiceCommand.opening("Hermes open Settings and search WiFi"))
+        assertEquals("telegram",VoiceCommand.opening("Hey Hermes open Telegram and search Deep"))
+        assertEquals("pause",VoiceCommand.body("Hermes pause"))
+        assertTrue(VoiceCommand.local("Scroll down"))
+        assertFalse(VoiceCommand.local("Type Hello"))
+        assertFalse(VoiceCommand.local("Tap Send"))
+        assertFalse(VoiceCommand.local("call Alex"))
+    }
 }

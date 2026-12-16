@@ -519,6 +519,11 @@ const server = http.createServer(async (req, res) => {
     const params = (body.params && typeof body.params === 'object' && !Array.isArray(body.params) &&
       typeof body.params.kind === 'string') ? body.params : body;
     const kind = params.kind;
+    if (kind === 'progress') {
+      if (typeof params.id !== 'string' || !phoneMessages.some(msg=>msg.id===params.id) ||
+          !['thinking','working'].includes(params.status)) return json(res,400,{ok:false,error:'Invalid turn status'});
+      return pushToPhone({action:'hermes_event',params:{kind,id:params.id,status:params.status}},res,{ok:true});
+    }
     if (!['tool_step', 'stream', 'approval_request'].includes(kind)) {
       return json(res, 400, { ok: false, error: 'kind must be tool_step, stream or approval_request' });
     }
@@ -575,6 +580,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 503, { ok: false, error: 'Phone not connected' });
     }
     const push = { action: 'hermes_message', params: { text: body.text, ts: new Date().toISOString() } };
+    if (typeof body.reply_to==='string' && validId(body.reply_to)) push.params.reply_to=body.reply_to;
     phone.send(JSON.stringify(push), err => {
       if (err) return json(res, 502, { ok: false, error: 'Phone send failed' });
       appendHistory({ role: 'agent', text: body.text, ts: push.params.ts });

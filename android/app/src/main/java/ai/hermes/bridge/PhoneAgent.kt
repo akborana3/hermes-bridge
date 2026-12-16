@@ -204,6 +204,9 @@ object PhoneAgent {
             }
         }
         check(!chatOnly || NativeTask.parse(userText)==null) { "Turn off Chat only to resume." }
+        check(thread!="relay" || AiProviders.getMode(ctx)==AiProviders.MODE_DIRECT) {
+            "This task needs Direct mode. Switch to Direct before retrying."
+        }
         val messenger=Regex("""(?i)\b(telegram|whats\s*app)\b""").containsMatchIn(userText)
         if(!chatOnly && messenger && Regex("""(?i)\bcall\b""").containsMatchIn(userText)) {
             error("Use ‘WhatsApp call <name>’ or ‘Telegram call <name>’ for a voice call.")

@@ -29,7 +29,7 @@ class ComposeChatActivity : ComponentActivity() {
     private var header by mutableStateOf(ChatHeaderState("Hermes", "circle", androidx.compose.ui.graphics.Color(0xFFFF5A36), "Offline"))
     private val watcher: (String) -> Unit = { if (it == threadId) handler.post { reload() } }
     private val tick = object : Runnable {
-        override fun run() { updateHeader(); handler.postDelayed(this, 1200) }
+        override fun run() { updateHeader(); handler.postDelayed(this, if (header.busy) 450 else 1200) }
     }
 
     override fun onCreate(b: Bundle?) {
@@ -80,7 +80,7 @@ class ComposeChatActivity : ComponentActivity() {
                         val last=messages.lastOrNull() as? ChatMessage.Assistant
                         if (draft.isBlank() && attachment==null && !awaiting && last!=null && last.text.startsWith("Pending ·") &&
                             last.text.endsWith("Use Retry to resume this task.") &&
-                            (threadId!="relay" || AiProviders.getMode(this)==AiProviders.MODE_DIRECT)) {
+                            (threadId!="relay" || AiProviders.getMode(this)==AiProviders.MODE_DIRECT || localOwnerTask("retry"))) {
                             androidx.compose.material3.TextButton(onClick={submit("retry")}) { androidx.compose.material3.Text("Retry pending task") }
                         }
                         if (ActionGate.sessionOn(threadId)) androidx.compose.material3.TextButton(onClick={ActionGate.endSession(threadId)}) {
@@ -123,22 +123,33 @@ class ComposeChatActivity : ComponentActivity() {
             .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("image/*","application/pdf")),42)
     }
 
+    private fun localOwnerTask(text:String):Boolean {
+        val previous=if(NativeTask.retry(text)) TaskShelf.active(this,threadId)?.optString("original") else null
+        return OwnerCommand.phone(text,previous)
+    }
+
     private fun submit(text: String, permissionChecked: Boolean = false) {
         if (text.isBlank()) return
-        val direct = threadId != "relay" || AiProviders.getMode(this) == AiProviders.MODE_DIRECT
+        val relay = threadId=="relay" && AiProviders.getMode(this)!=AiProviders.MODE_DIRECT
+        val ownerTask=attachment==null && localOwnerTask(text)
+        val direct=!relay || ownerTask
+        if(relay && !ownerTask && RelayProgress.pending) {
+            J.toast(this,"Still waiting for Hermes. Your draft is here.")
+            return
+        }
         if (PhoneAgent.running || ActionGate.paused.value) {
-            if(direct && attachment==null && EngineRules.isStop(text)) { ActionGate.stop(); draft="" }
-            else if(direct && attachment==null && TaskShelf.add(this,threadId,text)) {
+            if(attachment==null && EngineRules.isStop(text)) { ActionGate.stop(); draft="" }
+            else if(!relay && attachment==null && TaskShelf.add(this,threadId,text)) {
                 draft=""; J.toast(this,"Queued · open Live & tasks")
             } else J.toast(this,"Busy or paused. Check your tasks.")
             endVoice()
             return
         }
-        if (!direct && attachment != null) { J.toast(this,"Select Direct AI for attachments"); return }
+        if (relay && attachment != null) { J.toast(this,"Select Direct AI for attachments"); return }
         val local = if (direct && attachment == null) PersonalTask.parse(text) else null
         val chatOnly = Vault.prefs(this,"controls").getBoolean("chatOnly:$threadId",false)
         val native = direct && attachment == null && NativeTask.parse(text)!=null
-        if ((native || local != null) && chatOnly) { J.toast(this,"Phone tools disabled. Open ⋮ → Studio and turn off Chat only."); return }
+        if ((native || local != null || (relay && ownerTask)) && chatOnly) { J.toast(this,"Phone tools disabled. Open ⋮ → Studio and turn off Chat only."); return }
         if (local != null && !permissionChecked) {
             val needed = mutableListOf<String>()
             if (PersonalTask.number(local.who)==null) needed.add(android.Manifest.permission.READ_CONTACTS)
@@ -157,7 +168,7 @@ class ComposeChatActivity : ComponentActivity() {
         val file = attachment
         ChatRecorder.user(this,threadId,body)
         draft = ""; attachment = null; attachmentName = ""
-        awaiting = true
+        awaiting = direct
         awaitingSince = System.currentTimeMillis()
         if (!direct) {
             if (!BridgeService.sendPhoneMessage(body)) {
@@ -259,37 +270,27 @@ class ComposeChatActivity : ComponentActivity() {
 
     private fun updateHeader() {
         val t = ChatStore.thread(this, threadId) ?: return
-        val connected = Prefs.connState(this) == "connected"
-        val last = ChatStore.messages(this, threadId, 3).lastOrNull()
-        if (awaiting && !PhoneAgent.running && last != null && last.role == ChatStore.ROLE_USER && System.currentTimeMillis() - awaitingSince > 120_000L) {
-            awaiting = false
-            ChatRecorder.note(this, threadId, "Task timed out. Check relay connection, then retry.")
-        } else if (last != null && (last.role == ChatStore.ROLE_BOT || last.role == ChatStore.ROLE_SYSTEM)) {
-            awaiting = false
+        val relay=threadId=="relay" && AiProviders.getMode(this)!=AiProviders.MODE_DIRECT
+        val local=PhoneAgent.running && ChatState.runThread==threadId
+        val remote=if(relay) RelayProgress.status() else null
+        val working=local || awaiting || remote!=null || (relay && BridgeRuntime.commandRunning)
+        val current=ActionGate.activity.value
+        val latest=if(working) ChatStore.messages(this,threadId,1).lastOrNull() else null
+        val status=when {
+            ActionGate.paused.value -> "Paused · ⋮ to resume"
+            working && latest?.role==ChatStore.ROLE_APPROVAL && latest.status=="pending" -> "Waiting for approval"
+            local && current!="Ready" && current!="Stopped" -> current
+            local || awaiting -> if(latest?.status=="streaming") "Typing…" else "Working…"
+            remote!=null -> remote
+            working -> "Working on phone…"
+            talking -> "Voice active"
+            Vault.prefs(this,"controls").getBoolean("chatOnly:$threadId",false) -> "Chat only · tools off"
+            !relay -> if (!PhoneAgent.hasProvider(this,threadId)) "Local tools" else "Direct AI · Agent"
+            BridgeService.isRunning && Prefs.connState(this)=="connected" -> "Relay online · Phone tools"
+            else -> "Relay offline · Local tools"
         }
-        val working = PhoneAgent.running || BridgeRuntime.commandRunning || awaiting
-        header = ChatHeaderState(
-            name = t.title,
-            shape = t.shape,
-            color = androidx.compose.ui.graphics.Color(CharacterFace.parseColor(t.color)),
-            liveStatus = when {
-                ActionGate.paused.value -> "Paused · ⋮ to resume"
-                talking -> "Voice active"
-                Vault.prefs(this,"controls").getBoolean("chatOnly:$threadId",false) -> "Chat only · tools off"
-                working -> {
-                    val latest = ChatStore.messages(this, threadId, 20).lastOrNull { it.role == ChatStore.ROLE_TOOL }
-                    when {
-                        threadId == "relay" && !connected && AiProviders.getMode(this) != AiProviders.MODE_DIRECT -> "Relay offline · retry needed"
-                        latest?.status == JauntyEvents.STATUS_RUNNING -> "Running · ${latest.text.ifBlank { latest.extra }}"
-                        awaiting && System.currentTimeMillis() - awaitingSince < 5000 -> "Thinking…"
-                        else -> "Working…"
-                    }
-                }
-                threadId != "relay" || AiProviders.getMode(this) == AiProviders.MODE_DIRECT -> if (!PhoneAgent.hasProvider(this,threadId)) "Local tools" else "Direct AI · Agent"
-                connected -> "Online"
-                else -> "Offline"
-            },
-        )
+        header=ChatHeaderState(t.title,t.shape,androidx.compose.ui.graphics.Color(CharacterFace.parseColor(t.color)),
+            status,working && !ActionGate.paused.value)
     }
 
     private fun reload() {
@@ -320,7 +321,7 @@ class ComposeChatActivity : ComponentActivity() {
                         j++
                     }
                     val status = when {
-                        steps.any { it.status == "running" } -> if(PhoneAgent.running || awaiting) "running" else "error"
+                        steps.any { it.status == "running" } -> if(header.busy) "running" else "error"
                         steps.any { it.status == "error" } -> "error"
                         else -> "done"
                     }

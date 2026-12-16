@@ -96,10 +96,10 @@ fun HomeScreen(
                 Text(
                     text = when (state.agentState) {
                         "LISTENING" -> "Listening…"
-                        "THINKING", "PROCESSING" -> ai.hermes.bridge.ActionGate.activity.value
+                        "THINKING", "PROCESSING" -> ai.hermes.bridge.RelayProgress.status() ?: ai.hermes.bridge.ActionGate.activity.value
                         "SPEAKING" -> "Speaking…"
                         else -> if (state.mode=="DIRECT") "Tap to talk. Try “Call Deep” or “Open YouTube”."
-                            else "Pair your Hermes agent in Settings or switch to Direct for phone tools."
+                            else "Phone shortcuts work here too. Try “Open Telegram” or “Battery”."
                     },
                     style = HermesType.body, color = HermesColor.mute,
                 )
@@ -162,7 +162,7 @@ private fun TopBar(mode: String, onSetMode: (String) -> Unit, onOpenChats: () ->
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text("HERMES  /  8", style = HermesType.monoKicker, color = HermesColor.ink)
+        Text("HERMES  /  9", style = HermesType.monoKicker, color = HermesColor.ink)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier

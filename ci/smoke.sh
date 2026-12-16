@@ -95,7 +95,17 @@ def tap(node):
 screen=nodes()
 assert not any(n.get('text') in {'Ready','Pause','Stop','Talk'} for n in screen), 'Unexpected control panel'
 icon=next(n for n in screen if n.get('content-desc')=='Call assistant')
-tap(next(n for n in screen if n.get('content-desc')=='More options'))
+tap(next(n for n in screen if 'open bot profile' in n.get('content-desc','')))
+time.sleep(1)
+profile=nodes()
+assert any(n.get('text')=='Phone tools' for n in profile)
+tap(next(n for n in profile if n.get('text')=='Appearance'))
+time.sleep(1)
+assert any(n.get('text')=='Shape' for n in nodes())
+tap(next(n for n in nodes() if n.get('text')=='Save'))
+time.sleep(1)
+print('Verified bot profile, appearance and save')
+tap(next(n for n in nodes() if n.get('content-desc')=='More options'))
 time.sleep(1)
 tap(next(n for n in nodes() if n.get('text')=='Approve all'))
 time.sleep(1)
@@ -182,4 +192,42 @@ tap(find('Second phone',1))
 time.sleep(1)
 find('Speakerphone assistant',1)
 print('Verified native call controls and second-device setup without placing calls')
+PY
+
+adb shell am force-stop ai.hermes.bridge.personal
+adb shell am start -W -n ai.hermes.bridge.personal/ai.hermes.bridge.ComposeHomeActivity
+bash ci/fixture-chat.sh
+sleep 3
+python3 - <<'PY'
+import subprocess,re,time,xml.etree.ElementTree as ET
+def adb(*args):
+    return subprocess.check_output(['adb',*args],text=True)
+def nodes():
+    adb('shell','uiautomator','dump','/sdcard/result.xml')
+    return list(ET.fromstring(adb('exec-out','cat','/sdcard/result.xml')).iter('node'))
+def tap(predicate):
+    screen=nodes()
+    n=next((n for n in screen if predicate(n)),None)
+    assert n is not None,[(x.get('text'),x.get('content-desc')) for x in screen]
+    a,b,c,d=map(int,re.findall(r'\d+',n.attrib['bounds']))
+    adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
+    time.sleep(1)
+tap(lambda n:n.get('text')=='DIRECT')
+assert any(n.get('text')=='RELAY' for n in nodes())
+tap(lambda n:n.get('text')=='Hermes')
+tap(lambda n:n.get('class')=='android.widget.EditText')
+adb('shell','input','text','open%stelegram,%ssearch%stesting%suserbot%sgroup%sand%swrite%shello%sthere')
+time.sleep(1)
+tap(lambda n:n.get('content-desc')=='Send')
+time.sleep(11)
+for i in range(4):
+    page=nodes()
+    if any(n.get('package')=='org.telegram.messenger' and n.get('text')=='hello' and n.get('class')=='android.widget.EditText' for n in page):
+        print('Verified offline Relay owner command, group search fallback and draft in synthetic chat UI')
+        break
+    time.sleep(2)
+else:
+    print([(n.get('text'),n.get('content-desc')) for n in page])
+    print(adb('logcat','-d','-b','crash')[-1500:])
+    raise AssertionError("Missing draft in offline fixture")
 PY

@@ -6,9 +6,15 @@ Turn text or speech into a phone task. **Direct** runs shortcuts on the phone an
 
 **Upgrading from 7.x?** Install Personal once alongside the preview. The old preview used a disposable signing key and a different package ID. Keep it installed for its chat history. Android isolates its files and encrypted provider credentials. Configure the providers once in Personal. Future Personal APKs use the same package and signing certificate. Use **Settings → Assistant → App updates → Check update → Download update → Install update**. If Android asks for permission, allow this app as a source and return to Install update. The installer should say Update. Do not uninstall or clear storage.
 
-## Hermes 9.0 · Live & tasks
+## Hermes 9.1 · Relay and phone tools
 
-The APK uses 9.0 as its display version. GitHub tags keep the v8.0 release channel so installed v8 clients can find and verify this update. Package, signing certificate and increasing version codes remain unchanged.
+Home and chat share the same owner-command handling. **Open Telegram**, **Battery**, and **Open Telegram, search testing userbot group and write hello there** run locally in either mode, including when the Relay server is unavailable. Leave Studio → Chat only off and enable Accessibility for screen actions. In this example the draft is **hello**. Quote "hello there" to keep both words. The search tries the literal name first, then the name without a trailing “group” for drafts. A similar title requires your selection. Check the draft in Telegram. Hermes never presses Send for this path.
+
+Tap the name at the top of chat for **Assistant** and **Appearance**. The header shows local work or waiting time. Update both relay/server.js and the host's listener in skills/hermes-bridge/scripts/client.cjs, then restart them to see correlated Thinking and Working events, and to use “turn torch on” and “set a timer for 3 minutes”. Typing requires actual stream events. Older servers keep working with a waiting indicator. Unrecognised Relay messages still go to your paired host. The chat waits for one remote reply at a time and does not resend on timeout.
+
+## Live & tasks
+
+The APK uses 9.1 as its display version. GitHub tags keep the v8.0 release channel so installed v8 clients can find and verify this update. Package, signing certificate and increasing version codes remain unchanged.
 
 Open **Home → Live & tasks** in Direct, or open it from a specific chat’s Studio. Enable Android Accessibility, choose **Start live session** and open the target app. The floating control expires after 15 minutes or on screen lock. A running task has its own stop control. Closing the control or revoking a permission cannot undo an action that already ran.
 
@@ -79,7 +85,7 @@ Old browser invitations are retired. Redeploy the relay to return HTTP 410 for i
 
 ## Drafts and recovery
 
-In Direct, try `open telegram and search testing userbot and agent group and write hello from Hermes app`. The local action checks the chat title and verifies the draft without sending or replacing different text. If the app exposes no matching controls, open the correct chat and retry. This path needs no model or screenshot.
+In either mode, try `open telegram and search testing userbot and agent group and write hello from Hermes app`. The local action checks the chat title and verifies the draft without sending or replacing different text. If the app exposes no matching controls, open the correct chat and retry. This path needs no model or screenshot.
 
 Transient HTTP 429, 502, 503 and 504 responses may retry the model request once before the configured fallback. Longer server delays leave the task pending if the fallback cannot help. In the same chat, type `retry` or `complete my last task`. One encrypted checkpoint per conversation keeps the latest instruction and progress until a new task, success or clearing the chat. An uncertain external action requires a fresh instruction. Ordinary greetings are local. Activity cards count tools only. A completed step does not establish delivery or task completion.
 

@@ -279,16 +279,23 @@ class ComposeBotProfileActivity : ComponentActivity() {
                 }
                 BotProfileScreen(
                     state = state,
-                    onNameChange = { state = state.copy(name = it) },
+                    onNameChange = { state = state.copy(name = it.take(64)) },
                     onShapeChange = { state = state.copy(shape = it) },
                     onColorChange = { state = state.copy(color = it) },
-                    onTapFace = {},
-                    onPickModel = { editing = true },
+                    onAccess = {
+                        if(state.chatOnly) startActivity(Intent(this,ComposeChatActivity::class.java).putExtra("thread",threadId).putExtra("studio",true))
+                        else startActivity(Intent(this,ComposeSettingsActivity::class.java).putExtra("section",2))
+                    },
+                    onPickModel = {
+                        if(state.relay || state.provider==null)
+                            startActivity(Intent(this,ComposeSettingsActivity::class.java).putExtra("section",if(state.relay) 3 else 0))
+                        else editing=true
+                    },
                     onToggleVoice = { Prefs.setSpeakReplies(this, it); state = state.copy(speakReplies = it) },
                     onSave = {
                         val t = ChatStore.thread(this, threadId) ?: ChatStore.ensureRelay(this)
                         val hex = "#%06X".format(0xFFFFFF and state.color.toArgb())
-                        ChatStore.updateThread(this, t.copy(title = state.name.ifBlank { t.title }, shape = state.shape, color = hex, model = state.model ?: t.model))
+                        ChatStore.updateThread(this, t.copy(title = state.name.trim().ifBlank { t.title }, shape = state.shape, color = hex, model = state.model ?: t.model))
                         if (threadId == "relay") { Prefs.setBotShape(this, state.shape); Prefs.setBotColor(this, hex) }
                         J.toast(this, "Saved"); finish()
                     },
@@ -299,11 +306,21 @@ class ComposeBotProfileActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        state=load().copy(name=state.name,shape=state.shape,color=state.color,model=state.model)
+    }
+
     private fun load(): BotProfileUiState {
         val t = ChatStore.thread(this, threadId) ?: ChatStore.ensureRelay(this)
         val model = t.model
         return BotProfileUiState(t.title, t.shape, Color(CharacterFace.parseColor(t.color)),
-            model.ifBlank { null }, AiProviders.getActive(this)?.name, Prefs.speakReplies(this))
+            model.ifBlank { null }, AiProviders.getActive(this)?.name, Prefs.speakReplies(this),
+            relay=threadId=="relay" && AiProviders.getMode(this)!=AiProviders.MODE_DIRECT,
+            connected=BridgeService.isRunning && Prefs.connState(this)=="connected",
+            chatOnly=Vault.prefs(this,"controls").getBoolean("chatOnly:$threadId",false),
+            access=BridgeAccessibilityService.isConnected() && !Prefs.accessibilityPaused(this),
+            defaultModel=AiProviders.getActiveModel(this))
     }
 }
 
@@ -440,6 +457,3 @@ Set up my personal Hermes Bridge from https://github.com/akborana3/hermes-bridge
         }
     }
 }
-
-
-

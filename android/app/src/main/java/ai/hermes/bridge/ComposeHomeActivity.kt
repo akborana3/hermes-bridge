@@ -63,29 +63,12 @@ class ComposeHomeActivity : ComponentActivity() {
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
     }
 
-    private fun openLocalTask(text: String): Boolean {
-        if(AiProviders.getMode(this)==AiProviders.MODE_DIRECT && (PhoneAgent.running || ActionGate.paused.value)) {
-            if(EngineRules.isStop(text)) { ActionGate.stop(); draft="" }
-            else if(TaskShelf.add(this,"relay",text)) { draft=""; J.toast(this,"Queued · open Live & tasks") }
-            else J.toast(this,"Check your tasks")
-            return true
-        }
-        if (AiProviders.getMode(this) != AiProviders.MODE_DIRECT || (Instant.parse(text)==null && NativeTask.parse(text)==null && !NativeTask.retry(text) && PersonalTask.parse(text)==null && LocalShortcut.parse(text)==null)) return false
+    // Text and speech use the same owner-only router and permission prompts as chat.
+    private fun sendVoice(text:String) {
+        if(text.isBlank()) return
         draft=""
-        startActivity(Intent(this, ComposeChatActivity::class.java).putExtra("local_command",text))
-        return true
+        startActivity(Intent(this,ComposeChatActivity::class.java).putExtra("local_command",text.trim()))
     }
-
-    private fun sendVoice(text: String) {
-        if (openLocalTask(text)) return
-        ChatRecorder.user(this, "relay", text)
-        if (AiProviders.getMode(this) == AiProviders.MODE_DIRECT) PhoneAgent.runFor("relay", text, this)
-        else if (!BridgeService.sendPhoneMessage(text)) ChatRecorder.note(this, "relay", "Relay not connected.")
-        draft = ""
-        openConversation()
-    }
-
-    private fun openConversation() { startActivity(Intent(this, ComposeChatActivity::class.java).putExtra("thread", "relay")) }
 
     override fun onRequestPermissionsResult(code: Int, p: Array<String>, g: IntArray) {
         super.onRequestPermissionsResult(code, p, g)
@@ -112,18 +95,7 @@ class ComposeHomeActivity : ComponentActivity() {
                     onCalls = { startActivity(Intent(this,CallDeskActivity::class.java)) },
                     onDraftChange = { draft = it },
                     onTapFace = { if (listening) { recognizer?.stopListening(); listening = false; state = state.copy(agentState = "IDLE") } else startVoice() },
-                    onSend = { text ->
-                        if (text.isNotBlank() && !openLocalTask(text)) {
-                            draft = ""
-                            ChatRecorder.user(this, "relay", text.trim())
-                            if (AiProviders.getMode(this) == AiProviders.MODE_DIRECT) {
-                                PhoneAgent.runFor("relay", text.trim(), this)
-                            } else if (!BridgeService.sendPhoneMessage(text.trim())) {
-                                ChatRecorder.note(this, "relay", "Relay not connected. Open Settings → Connect.")
-                            }
-                            openConversation()
-                        }
-                    },
+                    onSend = { sendVoice(it) },
                     onOpenThread = { startActivity(Intent(this, ComposeChatActivity::class.java).putExtra("thread", "relay")) },
                     onOpenThreadLongPress = { startActivity(Intent(this, ComposeChatsActivity::class.java)) },
                     onSetMode = { m ->
@@ -150,7 +122,7 @@ class ComposeHomeActivity : ComponentActivity() {
 
     private fun homeState(): HomeUiState {
         val connected = Prefs.connState(this) == "connected"
-        val running = PhoneAgent.running || BridgeRuntime.commandRunning
+        val running = PhoneAgent.running || BridgeRuntime.commandRunning || RelayProgress.pending
         val agent = when {
             SpeechOutput.speaking -> "SPEAKING"
             running -> "PROCESSING"

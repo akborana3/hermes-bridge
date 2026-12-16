@@ -46,12 +46,17 @@ class BridgeService : Service() {
          */
         fun sendPhoneMessage(text: String): Boolean {
             val ws = webSocket ?: return false
+            val ctx=BridgeContextHolder.context ?: return false
+            if(!isRunning || Prefs.connState(ctx)!="connected") return false
             val msg = JSONObject()
                 .put("type", "phone_message")
                 .put("id", java.util.UUID.randomUUID().toString())
                 .put("text", text)
                 .put("ts", System.currentTimeMillis())
-            return ws.send(msg.toString())
+            if(!RelayProgress.begin(msg.getString("id"))) return false
+            val sent=ws.send(msg.toString())
+            if(!sent) RelayProgress.end()
+            return sent
         }
 
         /**
@@ -71,7 +76,7 @@ class BridgeService : Service() {
             return ws.send(msg.toString())
         }
 
-        private var webSocket: WebSocket? = null
+        @Volatile private var webSocket: WebSocket? = null
     }
 
     private lateinit var client: OkHttpClient
@@ -122,7 +127,10 @@ class BridgeService : Service() {
                 // and optional TTS speak-back, no reply is sent.
                 if (msg.optString("action") == "hermes_message") {
                     val text0 = msg.optJSONObject("params")?.optString("text") ?: msg.optString("text")
-                    if (text0.isNotEmpty()) onHermesMessage(text0)
+                    if (text0.isNotBlank()) {
+                        if(msg.optJSONObject("params")?.has("schedule_id")!=true) RelayProgress.end(id=msg.optJSONObject("params")?.optString("reply_to").orEmpty())
+                        onHermesMessage(text0)
+                    }
                     return
                 }
                 // v9 Jaunty events: relay pushes {action:"hermes_event", params:{kind,…}}.
@@ -144,10 +152,11 @@ class BridgeService : Service() {
                 val ctx = this@BridgeService
                 val wait = msg.optLong("timeout_ms", 30000).coerceIn(1000L,120000L)
                 val until = android.os.SystemClock.elapsedRealtime() + wait - 400
-                if (!busy.compareAndSet(false, true)) {
+                if (PhoneAgent.running || !busy.compareAndSet(false, true)) {
                     webSocket.send(JSONObject().put("id",msg.opt("id")).put("ok",false).put("error","Phone busy").toString())
                     return
                 }
+                RelayProgress.progress("Working on phone…")
                 commands.execute {
                     try {
                         val reply = try {
@@ -159,7 +168,7 @@ class BridgeService : Service() {
                         } catch (e: Exception) { JSONObject().put("ok",false).put("error",e.message ?: "Denied") }
                         reply.put("id",msg.opt("id"))
                         webSocket.send(reply.toString())
-                    } finally { busy.set(false) }
+                    } finally { busy.set(false); RelayProgress.progress("Waiting for reply…") }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "bad message: ${e.message}")
@@ -196,6 +205,11 @@ class BridgeService : Service() {
         /** Routes a hermes_event params object to the matching Jaunty broadcast. */
         private fun onHermesEvent(params: JSONObject) {
             val action = when (params.optString(JauntyEvents.KEY_KIND)) {
+                "progress" -> {
+                    val id=params.optString("id")
+                    if(id.isNotEmpty()) RelayProgress.progress(if(params.optString("status")=="working") "Working…" else "Thinking…",id)
+                    return
+                }
                 JauntyEvents.KIND_TOOL_STEP -> JauntyEvents.ACTION_TOOL_STEP
                 JauntyEvents.KIND_STREAM -> JauntyEvents.ACTION_STREAM
                 JauntyEvents.KIND_APPROVAL_REQUEST -> JauntyEvents.ACTION_APPROVAL
@@ -210,6 +224,12 @@ class BridgeService : Service() {
         /** App-scoped broadcast carrying the params JSON verbatim as extra "data". */
         private fun broadcastJauntyEvent(action: String, params: JSONObject) {
 
+            when(action) {
+                JauntyEvents.ACTION_STREAM -> if(params.optBoolean(JauntyEvents.KEY_DONE)) RelayProgress.end()
+                    else RelayProgress.progress("Typing…")
+                JauntyEvents.ACTION_APPROVAL -> RelayProgress.progress("Waiting for approval")
+                JauntyEvents.ACTION_TOOL_STEP -> RelayProgress.progress(if(params.optString("status")=="running") "Working…" else "Waiting for reply…")
+            }
             params.put(JauntyEvents.EXTRA_THREAD, "relay")
             val intent = Intent(action)
             intent.setPackage(packageName)
@@ -253,6 +273,7 @@ class BridgeService : Service() {
 
     private fun updateState(state: String) {
         Prefs.setConnState(this, state)
+        if(state!="connected") RelayProgress.end("Relay disconnected. Check the last request before resending.")
         val intent = Intent(MainActivity.ACTION_STATE)
         intent.setPackage(packageName)
         sendBroadcast(intent)

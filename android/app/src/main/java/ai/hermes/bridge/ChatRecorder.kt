@@ -73,12 +73,7 @@ object ChatRecorder {
     /** Record the user's outgoing message in [threadId]. */
     fun user(ctx: Context, threadId: String, text: String): ChatStore.Message {
         lastFinished.remove(threadId)
-        val t = ChatStore.thread(ctx, threadId)
-        if (t != null && (t.lastText == "New conversation" || t.lastText.isBlank())) {
-            val raw = text.replace('\n', ' ').trim()
-            val title = if (raw.length <= 34) raw else raw.substring(0, 34).substringBeforeLast(' ') + "…"
-            ChatStore.rename(ctx, threadId, title)
-        }
+        // Bot identity is owner-managed. A first message is never a profile name.
         val m = ChatStore.add(ctx, ChatStore.Message(
             "m-" + UUID.randomUUID().toString().take(10), threadId, ChatStore.ROLE_USER,
             ChatStore.MSG_TEXT, text, "", "", System.currentTimeMillis(), ""

@@ -1,6 +1,12 @@
 # Hermes Personal शुरू करें
 
-## Hermes 9.0 का Live मोड
+## Hermes 9.1 में Relay और Direct
+
+दोनों में **Open Telegram**, **Battery** और **Open Telegram, search testing userbot group and write hello there** जैसे आदेश फ़ोन पर ही चलते हैं। Accessibility चालू और Studio में Chat only बंद रखें। उदाहरण में सिर्फ़ **hello** लिखा जाएगा। दोनों शब्द चाहिए तो **write "hello there"** लिखें। मिलता-जुलता नाम हो तो Telegram में सही चैट चुनें। Draft अपने आप भेजा नहीं जाएगा।
+
+चैट के ऊपर नाम दबाकर **Assistant** और **Appearance** खोलें। पुराने Relay पर इंतज़ार का समय दिखेगा। असली Thinking और Working events के लिए अपने कंप्यूटर पर relay और listener दोनों अपडेट करके फिर चलाएँ।
+
+## Hermes का Live मोड
 
 1. पुराने Personal APK के ऊपर Update करें। पुराने updater के लिए GitHub tag अभी भी v8.0 से शुरू होता है।
 2. **Direct → Live & tasks → Start live session** में Accessibility चालू करें। फिर Telegram जैसे app में जाएँ। Live पर tap से लिखें, hold से बोलें, बाएँ या दाएँ swipe से Tasks खोलें। दो tap से तुरंत रोकें।

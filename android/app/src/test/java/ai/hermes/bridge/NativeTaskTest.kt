@@ -19,6 +19,35 @@ class NativeTaskTest {
         assertEquals(MessengerLabels.Draft.VERIFY,MessengerLabels.draft("hello","hello"))
         assertEquals(ApprovalPolicy.Risk.ROUTINE,ApprovalPolicy.risk(task.action))
     }
+    @Test fun ownerRoutesInEitherMode() {
+        for (s in listOf("open telegram search testing userbot group and write hello there",
+            "open telegram, search testing userbot group and write hello there")) {
+            assertTrue(OwnerCommand.phone(s,null))
+            assertEquals(NativeTask("telegram","testing userbot group","hello"),NativeTask.parse(s))
+            assertTrue(OwnerCommand.phone("retry",s))
+        }
+        assertEquals("hello there",NativeTask.parse("telegram Friends: hello there")?.draft)
+        assertEquals("hello there",NativeTask.parse("Telegram Friends and write \"hello there\"")?.draft)
+        assertTrue(OwnerCommand.phone("battery",null))
+        assertTrue(OwnerCommand.phone("Open WhatsApp",null))
+        assertFalse(OwnerCommand.phone("retry","write a poem"))
+        assertFalse(OwnerCommand.phone("hi",null))
+        assertFalse(OwnerCommand.phone("what is telegram",null))
+        assertEquals("Sending…",RelayTurn("a",100).label(110))
+        assertEquals("Waiting for reply · 9s",RelayTurn("a",100).label(9100))
+        assertEquals("Typing…",RelayTurn("a",100,"Typing…").label(9100))
+    }
+    @Test fun groupMetadataAndNearMatches() {
+        val name="testing userbot group"
+        assertEquals(listOf(name,"testing userbot"),MessengerLabels.queries(name,true))
+        assertEquals(listOf(name),MessengerLabels.queries(name,false))
+        assertTrue(MessengerLabels.matches("Group. Testing\u00A0Userbot, 42 members",name,true,true))
+        assertTrue(MessengerLabels.matches("\u200eTesting Userbot Group\n42 members",name,true))
+        assertFalse(MessengerLabels.matches("Testing Userbot",name,true,true))
+        assertFalse(MessengerLabels.matches("Testing Userbot 2, 42 members",name,true,true))
+        assertFalse(MessengerLabels.matches("Testing Userbot and Agent Group",name,false,true))
+        assertTrue(MessengerLabels.related("Testing Userbot and Agent Group","testing userbot"))
+    }
     @Test fun nativeCallRouting() {
         assertEquals(NativeTask("telegram","Aman"),NativeTask.parse("call Aman on Telegram"))
         assertEquals(NativeTask("whatsapp","Deep Roommate"),NativeTask.parse("WhatsApp call Deep Roommate"))

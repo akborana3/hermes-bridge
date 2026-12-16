@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,7 +56,7 @@ sealed class ChatMessage(val id: String) {
     class Note(id: String, val text: String) : ChatMessage(id)
 }
 
-data class ChatHeaderState(val name: String, val shape: String, val color: Color, val liveStatus: String)
+data class ChatHeaderState(val name: String, val shape: String, val color: Color, val liveStatus: String, val busy:Boolean=false)
 
 /**
  * SCREEN_SPECS.md §3. Help ("Hermes phone tools: …") intentionally has NO
@@ -157,7 +158,14 @@ private fun ChatHeader(
             Spacer(Modifier.width(10.dp))
             Column {
                 Text(header.name, maxLines=1, overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = HermesType.bodyMedium, color = HermesColor.ink)
-                Text(header.liveStatus, maxLines=1, overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = HermesType.caption, color = HermesColor.mute)
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    if(header.busy) {
+                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(11.dp),color=HermesColor.warm,strokeWidth=1.5.dp)
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(header.liveStatus, maxLines=1, overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        style=HermesType.caption, color=if(header.busy) HermesColor.warm else HermesColor.mute)
+                }
             }
         }
         IconButton(onClick = onCall) {

@@ -13,7 +13,9 @@ internal data class NativeTask(val app:String, val who:String, val draft:String?
             val s=input.trim().replace(Regex("""(?i)^(?:(?:please|bhai|hey hermes|hermes|can you|could you)[,\s]+)+"""),"")
             write.matchEntire(s)?.let {
                 val name=clean(it.groupValues[1])
-                val body=clean(it.groupValues[2])
+                val raw=it.groupValues[2].trim()
+                val body=clean(if(!s.contains(Regex("""(?i)\b(?:write|draft|type)\s""")) || raw.startsWith("\"") || raw.startsWith("“")) raw else
+                    raw.replace(Regex("""(?i)^(\S+)\s+(?:there|in that group|in the group)$"""),"$1"))
                 if(name.length in 1..100 && body.length in 1..2500 && !name.startsWith("call ",true))
                     return NativeTask("telegram",name,body)
                 return null
@@ -40,12 +42,35 @@ internal object MessengerLabels {
         existing.isEmpty() -> Draft.WRITE
         else -> Draft.PRESERVE
     }
-    fun matches(label:String,who:String,header:Boolean):Boolean {
-        val s=label.trim().replace(Regex("""(?i)^(?:group|group chat|private chat|contact|समूह)[.:,]\s+"""),"")
-        if(s.equals(who,true)) return true
-        if(header) return s.substringBefore('\n').equals(who,true) ||
-            (s.startsWith(who+", ",true) && Regex("""(?i)^(?:online|last seen .+|[\d,]+ (?:members|subscribers).*)$""").matches(s.drop(who.length+2)))
-        return s.startsWith(who+"\n",true) || s.startsWith(who+", ",true) || s.startsWith(who+". ",true)
+    private val prefix=Regex("""(?i)^(?:group(?: chat)?|private chat|contact|supergroup|समूह|ग्रुप)[.:,]\s*""")
+    private val group=Regex("""(?i)^(?:group(?: chat)?|supergroup|समूह|ग्रुप)[.:,]|\b[\d,]+\s+(?:members|सदस्य)\b""")
+    private val suffix=Regex("""(?i)\s+group$""")
+    private fun norm(s:String)=s.replace(Regex("""[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]"""),"")
+        .replace(Regex("""[\p{Zs}\t]+""")," ").trim()
+    fun queries(name:String,draft:Boolean):List<String> {
+        val base=name.replace(suffix,"").trim()
+        return if(draft && base.length>=3 && base!=name) listOf(name,base) else listOf(name)
+    }
+    fun matches(label:String,who:String,header:Boolean,groupAlias:Boolean=false):Boolean {
+        val raw=norm(label)
+        val expected=norm(who)
+        val s=raw.replaceFirst(prefix,"")
+        fun exact(name:String):Boolean {
+            if(name.isBlank()) return false
+            if(s.equals(name,true) || s.substringBefore('\n').trim().equals(name,true)) return true
+            if(!s.startsWith(name,true)) return false
+            val tail=s.drop(name.length)
+            if(!header) return tail.startsWith(", ") || tail.startsWith(". ")
+            return Regex("""(?i)^[,·.]\s*(?:online|last seen .+|[\d,]+ (?:members|subscribers|सदस्य).*)$""").matches(tail)
+        }
+        return exact(expected) || (groupAlias && group.containsMatchIn(raw) && exact(expected.replace(suffix,"")))
+    }
+
+    // For owner selection only. A partial name is never sufficient to click a result or place a call.
+    fun candidate(label:String)=norm(label).replaceFirst(prefix,"").substringBefore('\n').substringBefore(", ").substringBefore(". ").trim()
+    fun related(label:String,query:String):Boolean {
+        val s=norm(label).replaceFirst(prefix,"").substringBefore('\n').substringBefore(", ")
+        return query.length>=3 && s.startsWith(query+" ",true)
     }
 }
 

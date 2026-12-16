@@ -21,6 +21,30 @@ class BridgeAccessibilityService : AccessibilityService() {
 
     private val snapshotNodes = LinkedHashMap<String, AccessibilityNodeInfo>()
     private var snapshotGeneration = 0L
+    private val fingerprints=mutableMapOf<String,List<Any?>>()
+    private fun fingerprint(n:AccessibilityNodeInfo)=listOf(n.windowId,n.packageName?.toString(),n.className?.toString(),
+        n.viewIdResourceName,n.text?.toString(),n.contentDescription?.toString(),n.isClickable,n.isEditable,
+        Rect().also { n.getBoundsInScreen(it) })
+    @Synchronized private fun fresh(id:String):AccessibilityNodeInfo {
+        val node=snapshotNodes[id] ?: error("Stale id. Observe again.")
+        check(node.refresh() && node.isEnabled && node.isVisibleToUser && !node.isPassword &&
+            node.windowId==rootInActiveWindow?.windowId && node.packageName?.toString()==foreground() &&
+            fingerprints[id]==fingerprint(node)) { "Screen changed. Observe again." }
+        return node
+    }
+    private fun clickVerified(source:AccessibilityNodeInfo):JSONObject {
+        val node=AccessibilityNodeInfo.obtain(source)
+        val pkg=node.packageName?.toString().orEmpty()
+        val initial=fingerprint(node)
+        var target=node
+        repeat(5) { if(!target.isClickable) target=target.parent ?: error("Not clickable") }
+        check(node.refresh() && fingerprint(node)==initial && !node.isPassword && node.isVisibleToUser &&
+            target.refresh() && target.isClickable && !target.isPassword && target.isEnabled && target.isVisibleToUser &&
+            target.packageName?.toString()==pkg && target.windowId==rootInActiveWindow?.windowId &&
+            ActionGate.appEnabled(this,pkg) && !Prefs.accessibilityPaused(this) && !ActionGate.paused.value) { "Target changed" }
+        check(target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "Android rejected tap" }
+        return JSONObject().put("accepted",true)
+    }
     companion object {
         const val TAG = "BridgeAcc"
         const val NODE_CAP = 400
@@ -62,8 +86,8 @@ class BridgeAccessibilityService : AccessibilityService() {
             return false
         }
         internal fun inspect(action: String,p: JSONObject): GestureTarget? {
-            val mode = if (action=="tap_text") "label" else if (action=="act") p.optString("type") else return null
-            if (mode !in setOf("tap","text","label")) return null
+            val mode = if(action=="tap_node") "node" else if (action=="tap_text") "label" else if (action=="act") p.optString("type") else return null
+            if (mode !in setOf("tap","text","label","node")) return null
             val service = instance ?: error("Enable Accessibility in Settings → Phone")
             check(!Prefs.accessibilityPaused(service)) { "Accessibility paused" }
             val root = service.rootInActiveWindow ?: error("No active screen")
@@ -89,20 +113,24 @@ class BridgeAccessibilityService : AccessibilityService() {
                         val area=bounds.width().toLong()*bounds.height()
                         if(area<=size) { size=area; chosen=n }
                     }
-                    if(mode=="label" && chosen==null && query.isNotBlank()) {
+                    if(mode=="label" && query.isNotBlank()) {
                         val match=listOf(n.text,n.contentDescription).any {
-                            if(p.optBoolean("exact")) it?.toString()==query else it?.toString()?.contains(query,true)==true
+                            if(p.optBoolean("exact")) it?.toString()?.equals(query,true)==true else it?.toString()?.contains(query,true)==true
                         }
                         if(match && n.className?.toString().orEmpty().contains(p.optString("cls"),true) &&
-                            (!p.has("clickable") || n.isClickable==p.optBoolean("clickable"))) chosen=n
+                            (!p.has("clickable") || n.isClickable==p.optBoolean("clickable"))) {
+                            check(chosen==null) { "Multiple matches. Observe and select a unique node." }
+                            chosen=n
+                        }
                     }
                 }
                 for(i in 0 until n.childCount) {
-                    if(count>=NODE_CAP || (mode=="label" && chosen!=null)) break
+                    if(count>=NODE_CAP) break
                     n.getChild(i)?.let { visit(it,depth+1) }
                 }
             }
-            if(mode=="text") chosen=service.findFocusedEditable() ?: error("Focus an editable field first")
+            if(mode=="node") chosen=AccessibilityNodeInfo.obtain(service.fresh(p.getString("node_id")))
+            else if(mode=="text") chosen=service.findFocusedEditable() ?: error("Focus an editable field first")
             else visit(root,0)
             val node=chosen
             if(mode=="label") require(node!=null) { "Text not found" }
@@ -172,11 +200,12 @@ class BridgeAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
-        if (instance === this) instance = null
+        if (instance === this) { LiveBubble.close(); instance = null }
         super.onDestroy()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if(event!=null && event.eventType==AccessibilityEvent.TYPE_VIEW_CLICKED && !event.isPassword) LiveBubble.demonstrated(this,event)
         if (event != null && !event.isPassword && captureEvents && !Prefs.accessibilityPaused(this)) addEvent(JSONObject()
             .put("time", System.currentTimeMillis()).put("type", event.eventType)
             .put("app", event.packageName?.toString() ?: "").put("text", event.text.joinToString(" ")))
@@ -184,7 +213,8 @@ class BridgeAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {}
 
-    private fun buildSnapshot(): JSONObject {
+    @Synchronized private fun buildSnapshot(): JSONObject {
+        fingerprints.clear()
         snapshotNodes.values.forEach { it.recycle() }
         snapshotNodes.clear()
         snapshotGeneration++
@@ -216,6 +246,7 @@ class BridgeAccessibilityService : AccessibilityService() {
             val n = JSONObject()
             val id = "node-$snapshotGeneration-${out.length()}"
             snapshotNodes[id] = AccessibilityNodeInfo.obtain(node)
+            fingerprints[id]=fingerprint(node)
             n.put("id", id)
             n.put("resource_id", node.viewIdResourceName ?: "")
             n.put("focusable", node.isFocusable)
@@ -241,7 +272,7 @@ class BridgeAccessibilityService : AccessibilityService() {
             for (i in 0 until all.length()) {
                 val n = all.getJSONObject(i)
                 val text = p.optString("text")
-                val match = if (p.optBoolean("exact")) n.optString("text") == text || n.optString("desc") == text
+                val match = if (p.optBoolean("exact")) n.optString("text").equals(text,true) || n.optString("desc").equals(text,true)
                     else n.optString("text").contains(text, true) || n.optString("desc").contains(text, true)
                 if (match && (p.optString("cls").isEmpty() || n.optString("cls").contains(p.optString("cls"), true)) &&
                     (!p.has("clickable") || n.optBoolean("clickable") == p.getBoolean("clickable"))) found.put(n)
@@ -249,6 +280,7 @@ class BridgeAccessibilityService : AccessibilityService() {
             return found
         }
         when (action) {
+            "tap_node" -> return synchronized(this) { clickVerified(fresh(p.getString("node_id"))) }
             "find_nodes", "wait", "tap_text" -> {
                 val deadline = android.os.SystemClock.elapsedRealtime() + if (action == "wait") p.optLong("timeoutMs", 10000).coerceIn(0, 25000) else 0
                 var nodes: JSONArray
@@ -260,14 +292,8 @@ class BridgeAccessibilityService : AccessibilityService() {
                 if (action == "tap_text") {
                     require(p.optString("text").isNotEmpty()) { "text required" }
                     check(nodes.length() > 0) { "text not found" }
-                    var node = snapshotNodes[nodes.getJSONObject(0).getString("id")]
-                    while (node != null && !node.isClickable) node = node.parent
-                    if (node != null) check(node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "click failed" }
-                    else {
-                        val bounds = Regex("-?\\d+").findAll(nodes.getJSONObject(0).getString("bounds")).map { it.value.toInt() }.toList()
-                        extraAction("long_press", JSONObject().put("x",(bounds[0]+bounds[2])/2).put("y",(bounds[1]+bounds[3])/2).put("durationMs",50))
-                    }
-                    return JSONObject().put("done", true)
+                    check(nodes.length()==1) { "Multiple matches. Select one node." }
+                    return synchronized(this) { clickVerified(fresh(nodes.getJSONObject(0).getString("id"))) }
                 }
                 return JSONObject().put("nodes", nodes).put("found", nodes.length() > 0).put("timed_out", nodes.length() == 0 && action == "wait")
             }
@@ -335,6 +361,32 @@ class BridgeAccessibilityService : AccessibilityService() {
             else -> error("unknown accessibility action")
         }
         return JSONObject().put("done", true)
+    }
+
+    internal fun matchesInput(text:String):Boolean {
+        val field=findFocusedEditable() ?: return false
+        return !field.isPassword && field.isVisibleToUser && field.text?.toString()==text
+    }
+    // Compare a bounded tree without invalidating the ids from the latest observation.
+    internal fun fingerprintScreen():String {
+        val root=rootInActiveWindow ?: return "none"
+        val pkg=root.packageName?.toString().orEmpty()
+        check(ActionGate.appEnabled(this,pkg) && !Prefs.accessibilityPaused(this))
+        var hash=root.windowId
+        var count=0
+        fun visit(n:AccessibilityNodeInfo,level:Int) {
+            if(++count>NODE_CAP || level>MAX_DEPTH || n.isPassword || n.packageName?.toString()!=pkg) return
+            if(n.isVisibleToUser) {
+                hash=31*hash+fingerprint(n).hashCode()
+                hash=31*hash+listOf(n.isFocused,n.isChecked,n.isSelected,n.isEnabled).hashCode()
+            }
+            for(i in 0 until n.childCount) {
+                if(count>=NODE_CAP) break
+                n.getChild(i)?.let { visit(it,level+1) }
+            }
+        }
+        visit(root,0)
+        return pkg+":"+hash
     }
 
     private fun performAct(params: JSONObject) {

@@ -50,6 +50,17 @@ class NotificationCatcher : NotificationListenerService() {
             }
         }
 
+        fun pendingMessages():Int {
+            val svc=instance ?: return 0
+            return runCatching {
+                svc.activeNotifications.count {
+                    it.notification.category==android.app.Notification.CATEGORY_MESSAGE &&
+                    (it.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY)==0 &&
+                    ActionGate.appEnabled(svc,it.packageName,notification=true)
+                }
+            }.getOrDefault(0)
+        }
+
         fun list(): JSONObject {
             val svc = instance ?: throw IllegalStateException("notification listener not connected")
             val arr = JSONArray()

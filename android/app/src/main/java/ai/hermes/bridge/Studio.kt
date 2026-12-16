@@ -61,6 +61,9 @@ fun Studio(thread: String, close: () -> Unit, settings: () -> Unit, draft: (Stri
                 TextButton(onClick=close) { Text("Done",color=H.warm) }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+                Button(onClick={ctx.startActivity(android.content.Intent(ctx,LiveActivity::class.java).putExtra("thread",thread))},modifier=Modifier.fillMaxWidth()) {
+                    Text("Live & tasks")
+                }
                 Section("Connections","Direct chats use your selected provider. Check the model after switching.") {
                     providers.forEach { p ->
                         Row(verticalAlignment=Alignment.CenterVertically) {

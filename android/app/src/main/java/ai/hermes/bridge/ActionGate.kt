@@ -58,7 +58,7 @@ object ActionGate {
         while (paused.value && !PhoneAgent.cancelled) Thread.sleep(150)
         if (PhoneAgent.cancelled) throw InterruptedException("Stopped")
     }
-    private val screen = setOf("observe","act","tap_text","scroll","find_nodes","press_key","screenshot",
+    private val screen = setOf("observe","act","tap_node","tap_text","scroll","find_nodes","press_key","screenshot",
         "long_press","drag","pinch","describe_node","screen_hash","diff_screen","current_app","wait")
     private val localOnly = setOf("telegram_draft","telegram_call","whatsapp_call","terminal","whatsapp_message","whatsapp_draft","dial","call_contact")
     private val remoteExtras = setOf("ping","voice_status","notif_action","speak_stop","mic_stop","screen_record_stop")
@@ -68,6 +68,7 @@ object ActionGate {
         }.toSet()
     }
     fun onLock() {
+        LiveBubble.close()
         endSession()
         epoch.incrementAndGet()
         waiting.keys.toList().forEach { decide(it,false) }
@@ -132,6 +133,7 @@ object ActionGate {
         val kind=if(action=="press_key") p.optString("key") else p.optString("type")
         val risk=ApprovalPolicy.risk(action,kind,gesture?.risk)
         if(risk==ApprovalPolicy.Risk.BLOCK) return false
+        if(!remote && gesture!=null && action!="act" && LiveBubble.active(thread)) LiveBubble.point(gesture,false)
         if(!ApprovalPolicy.needsReview(risk,remote,sessionOn(thread))) return stamp==epoch.get() && !paused.value
         val id = "local-" + UUID.randomUUID()
         val d = Decision(thread,!remote && risk==ApprovalPolicy.Risk.REVIEW)

@@ -130,7 +130,7 @@ object AiProviders {
         return if(m==MODE_DIRECT) MODE_DIRECT else MODE_RELAY
     }
     fun setMode(ctx:Context,mode:String) {
-        if(getMode(ctx)!=mode) ActionGate.endSession()
+        if(getMode(ctx)!=mode) { LiveBubble.close(); ActionGate.endSession() }
         if (mode == MODE_DIRECT && BridgeService.isRunning) ctx.stopService(android.content.Intent(ctx,BridgeService::class.java))
         prefs(ctx).edit().putString(KEY_MODE,if(mode==MODE_DIRECT) MODE_DIRECT else MODE_RELAY).apply()
     }

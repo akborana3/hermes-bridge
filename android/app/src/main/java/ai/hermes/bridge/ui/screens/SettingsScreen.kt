@@ -524,6 +524,8 @@ private fun Inbox(state: SettingsUiState, permission: (String)->Unit) {
     }
     GroupCard {
         Heading("Look ahead")
+        prefs.getString("dailyReport","")?.takeIf { it.isNotBlank() }?.let { Hint(it) }
+        TextButton(onClick={start(Intent(ctx,LiveActivity::class.java).putExtra("tab",3))}) {Text("Daily routine")}
         SettingsSwitchRow("Proactive suggestions","Check upcoming events, unread missed calls and storage locally about every 15 minutes. Timing depends on Android.",enabled) {
             enabled=it; AssistantTools.setBriefs(ctx,it)
         }

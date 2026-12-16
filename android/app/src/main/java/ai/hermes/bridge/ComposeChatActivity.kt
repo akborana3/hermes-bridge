@@ -125,8 +125,15 @@ class ComposeChatActivity : ComponentActivity() {
 
     private fun submit(text: String, permissionChecked: Boolean = false) {
         if (text.isBlank()) return
-        if (PhoneAgent.running || ActionGate.paused.value) { J.toast(this,"Busy or paused"); endVoice(); return }
         val direct = threadId != "relay" || AiProviders.getMode(this) == AiProviders.MODE_DIRECT
+        if (PhoneAgent.running || ActionGate.paused.value) {
+            if(direct && attachment==null && EngineRules.isStop(text)) { ActionGate.stop(); draft="" }
+            else if(direct && attachment==null && TaskShelf.add(this,threadId,text)) {
+                draft=""; J.toast(this,"Queued · open Live & tasks")
+            } else J.toast(this,"Busy or paused. Check your tasks.")
+            endVoice()
+            return
+        }
         if (!direct && attachment != null) { J.toast(this,"Select Direct AI for attachments"); return }
         val local = if (direct && attachment == null) PersonalTask.parse(text) else null
         val chatOnly = Vault.prefs(this,"controls").getBoolean("chatOnly:$threadId",false)
@@ -143,7 +150,7 @@ class ComposeChatActivity : ComponentActivity() {
                 return
             }
         }
-        if (direct && !native && !NativeTask.retry(text) && !NativeTask.greeting(text) && local == null && (chatOnly || attachment != null || LocalShortcut.parse(text)==null) && !PhoneAgent.hasProvider(this,threadId)) {
+        if (direct && !native && !NativeTask.retry(text) && !NativeTask.greeting(text) && Instant.parse(text)==null && local == null && (chatOnly || attachment != null || LocalShortcut.parse(text)==null) && !PhoneAgent.hasProvider(this,threadId)) {
             J.toast(this,"Select provider and model in Settings"); endVoice(); return
         }
         val body = text.trim()
@@ -227,7 +234,8 @@ class ComposeChatActivity : ComponentActivity() {
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 12); return
         }
-        if (recognizer == null) recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { r ->
+        recognizer?.destroy()
+        recognizer = (SpeechChoice.create(this) ?: return).also { r ->
             r.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(p: Bundle?) {}
                 override fun onBeginningOfSpeech() {}

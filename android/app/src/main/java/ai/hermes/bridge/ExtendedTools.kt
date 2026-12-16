@@ -28,7 +28,7 @@ object ExtendedTools {
     private var previousHash = ""
     fun dispatch(action: String, p: JSONObject): JSONObject {
         when (action) {
-            "tap_text", "find_nodes", "describe_node", "wait", "wait_for", "long_press", "drag", "pinch", "scroll", "press_key", "type_text" -> {
+            "tap_node", "tap_text", "find_nodes", "describe_node", "wait", "wait_for", "long_press", "drag", "pinch", "scroll", "press_key", "type_text" -> {
                 val a2 = if (action == "wait_for") "wait" else if (action == "type_text") "act" else action
                 if (a2 == "act") return BridgeAccessibilityService.act(JSONObject().put("type", "text").put("text", p.optString("text")))
                 return BridgeAccessibilityService.tools(a2, p)

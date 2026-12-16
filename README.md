@@ -6,6 +6,31 @@ Turn text or speech into a phone task. **Direct** runs shortcuts on the phone an
 
 **Upgrading from 7.x?** Install Personal once alongside the preview. The old preview used a disposable signing key and a different package ID. Keep it installed for its chat history. Android isolates its files and encrypted provider credentials. Configure the providers once in Personal. Future Personal APKs use the same package and signing certificate. Use **Settings → Assistant → App updates → Check update → Download update → Install update**. If Android asks for permission, allow this app as a source and return to Install update. The installer should say Update. Do not uninstall or clear storage.
 
+## Hermes 9.0 · Live & tasks
+
+The APK uses 9.0 as its display version. GitHub tags keep the v8.0 release channel so installed v8 clients can find and verify this update. Package, signing certificate and increasing version codes remain unchanged.
+
+Open **Home → Live & tasks** in Direct, or open it from a specific chat’s Studio. Enable Android Accessibility, choose **Start live session** and open the target app. The floating control expires after 15 minutes or on screen lock. A running task has its own stop control. Closing the control or revoking a permission cannot undo an action that already ran.
+
+| Gesture | Result |
+| --- | --- |
+| Tap | Type a command. During a running task this pauses further steps so you can resume or replace the instruction. |
+| Hold | Bring up a visible voice window. Stop works on partial speech. Scroll, Back, Home and Guide can run on final recognition. Review other voice input before running. |
+| Drag vertically | Move the control |
+| Swipe sideways | Open this chat’s task queue |
+| Double tap | Stop execution, clear session approvals and close Live. Resume from Live & tasks when ready. |
+
+Try **Guide Search** to outline one exact label, **Tap Search**, **Type hello**, **Scroll down**, **neeche karo** or **Back**. These controls run locally against the visible app. Type replaces the contents of the focused field. General model tasks can use fresh element IDs, with checks for changed labels, bounds and windows. Identical actions on the same screen are blocked. A screen change alone cannot verify delivery. Voice input is turn-based. There is no permanent microphone or continuous screen video stream.
+
+* **Tasks** keeps up to 40 queued or interrupted instructions per chat in encrypted storage. When the agent is busy, new text requests can be queued. Choose Run or Resume yourself. A new instruction keeps the earlier unfinished checkpoint. Check external results before repeating anything uncertain.
+* **Teach** records one labelled navigation tap each time you arm it in Live for up to 20 seconds. App labels can contain personal data. Review the saved list and replay it from the same starting screen. One app, ten steps maximum. Do not use for sensitive operations. Passwords, typing and recognized commit buttons are excluded.
+* **Setup** lets you choose on-device speech when supported for Direct commands. The selected model can still receive transcribed text. Limit screen access using Only selected apps and Studio. Add app preferences here. The active app determines which preference is appended to a model request. Providers and configured fallbacks may receive screen content.
+* **Models** accepts an optional fast model ID on the current provider for the first turn of simple requests. Multi-step reasoning continues on the main model. Tests for text, tools, vision and streaming each send one synthetic request only when pressed. They can cost credits. Results are indicators, not certification. See recent timings under Live.
+* **Daily routine** prepares a local report and optionally queues an instruction in the main chat for review. Android controls scheduling. Message counts use selected apps with notification access. Enable alerts to receive reminders. Look for results in Settings → Inbox.
+* **External agents** can use the [optional local MCP adapter](skills/hermes-bridge/SKILL.md#local-mcp-adapter) with a paired relay. It exposes five fixed tools with phone review.
+
+Design references include [Freefall](https://github.com/walidboulanouar/freefall) and [OpenAI Skydive](https://openai.com/index/meet-skydive/). These Android implementations use the existing Hermes runtime and Android APIs.
+
 ## Start here
 
 | I want to… | Where to go |

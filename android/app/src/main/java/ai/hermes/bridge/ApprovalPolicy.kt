@@ -36,7 +36,7 @@ internal object ApprovalPolicy {
         action=="scroll" -> Risk.ROUTINE
         action=="act" && kind in setOf("home","back","recents") -> Risk.ROUTINE
         action=="press_key" && kind in setOf("home","back","recents") -> Risk.ROUTINE
-        action=="tap_text" || action=="act" -> target ?: Risk.REVIEW
+        action=="tap_node" || action=="tap_text" || action=="act" -> target ?: Risk.REVIEW
         else -> Risk.REVIEW
     }
     fun needsReview(risk:Risk,remote:Boolean,session:Boolean): Boolean =

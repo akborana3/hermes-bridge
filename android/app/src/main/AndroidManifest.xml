@@ -57,6 +57,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".LivePromptActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="${applicationId}.prompt" android:theme="@android:style/Theme.Material.Dialog.NoActionBar" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".LiveActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".CallDeskActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ComposeChatActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ComposeChatsActivity" android:exported="false" />

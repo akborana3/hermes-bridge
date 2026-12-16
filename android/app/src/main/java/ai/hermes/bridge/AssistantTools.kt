@@ -90,6 +90,8 @@ class BriefWorker(ctx: Context, params: WorkerParameters): Worker(ctx,params) {
                 if (c.count>0) items.add("Missed calls · 24h · ${c.count}\nReview your recent calls.")
             }
         }
+        val replies=NotificationCatcher.pendingMessages()
+        if(replies>0) items.add("Message notifications · $replies\nCheck selected apps for replies.")
         if (android.os.StatFs(ctx.filesDir.path).availableBytes < 1024L*1024*1024)
             items.add("Less than 1 GB free · Review storage before your next update.")
         if (isStopped || !prefs.getBoolean("briefs",false)) return Result.success()

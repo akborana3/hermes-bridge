@@ -56,6 +56,8 @@ object PhoneTools {
         put(fn("observe",
             "Read the current screen: foreground app/activity plus visible UI nodes (id, text, desc, cls, bounds, clickable, editable). ALWAYS call this before acting so you know what is on screen.",
             obj(JSONObject())))
+        put(fn("tap_node","Click one visible node from the latest observation. Use its exact id, and observe again after any change.",
+            obj(JSONObject().put("node_id",prop("string","Latest node id")),listOf("node_id"))))
         put(fn("act",
             "Perform a UI gesture. type=tap needs x,y (screen pixels, from observe bounds); type=swipe needs x,y,x2,y2; type=text types into the focused editable field (tap the field first); back/home/recents are global navigation.",
             obj(JSONObject()

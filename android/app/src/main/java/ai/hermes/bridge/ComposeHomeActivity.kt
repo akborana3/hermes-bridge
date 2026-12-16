@@ -40,7 +40,8 @@ class ComposeHomeActivity : ComponentActivity() {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 11); return
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { J.toast(this, "Speech recognition unavailable"); return }
-        if (recognizer == null) recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { r ->
+        recognizer?.destroy()
+        recognizer = (SpeechChoice.create(this) ?: return).also { r ->
             r.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(p: Bundle?) { listening = true; state = state.copy(agentState = "LISTENING") }
                 override fun onBeginningOfSpeech() {}
@@ -63,7 +64,13 @@ class ComposeHomeActivity : ComponentActivity() {
     }
 
     private fun openLocalTask(text: String): Boolean {
-        if (AiProviders.getMode(this) != AiProviders.MODE_DIRECT || (NativeTask.parse(text)==null && !NativeTask.retry(text) && PersonalTask.parse(text)==null && LocalShortcut.parse(text)==null)) return false
+        if(AiProviders.getMode(this)==AiProviders.MODE_DIRECT && (PhoneAgent.running || ActionGate.paused.value)) {
+            if(EngineRules.isStop(text)) { ActionGate.stop(); draft="" }
+            else if(TaskShelf.add(this,"relay",text)) { draft=""; J.toast(this,"Queued · open Live & tasks") }
+            else J.toast(this,"Check your tasks")
+            return true
+        }
+        if (AiProviders.getMode(this) != AiProviders.MODE_DIRECT || (Instant.parse(text)==null && NativeTask.parse(text)==null && !NativeTask.retry(text) && PersonalTask.parse(text)==null && LocalShortcut.parse(text)==null)) return false
         draft=""
         startActivity(Intent(this, ComposeChatActivity::class.java).putExtra("local_command",text))
         return true
@@ -101,6 +108,7 @@ class ComposeHomeActivity : ComponentActivity() {
                 HomeScreen(
                     state = state,
                     draft = draft,
+                    onLive = { startActivity(Intent(this,LiveActivity::class.java)) },
                     onCalls = { startActivity(Intent(this,CallDeskActivity::class.java)) },
                     onDraftChange = { draft = it },
                     onTapFace = { if (listening) { recognizer?.stopListening(); listening = false; state = state.copy(agentState = "IDLE") } else startVoice() },

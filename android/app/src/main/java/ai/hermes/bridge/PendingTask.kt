@@ -53,7 +53,10 @@ internal class PendingTask private constructor(
                     old
                 }
             } else JSONObject().put("original",input).put("attachment",attached)
-            return PendingTask(ctx,thread,data.getString("original"),retry,data).also { it.save() }
+            val queued=data.optBoolean("queued")
+            data.remove("queued")
+            if(!retry) TaskShelf.replace(ctx,thread,data)
+            return PendingTask(ctx,thread,data.getString("original"),retry && !queued,data).also { if(retry) it.save() }
         }
     }
 }

@@ -78,6 +78,7 @@ fun HomeScreen(
     onOpenChats: () -> Unit,
     onAttach: () -> Unit,
     onCalls: () -> Unit = {},
+    onLive: () -> Unit = {},
 ) {
     Scaffold(containerColor = HermesColor.bg) { padding ->
         Box(
@@ -130,11 +131,14 @@ fun HomeScreen(
                 )
 
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                    androidx.compose.material3.TextButton(onClick=onLive) {
+                        Text("Live & tasks",color=HermesColor.lime,style=HermesType.label)
+                    }
                     androidx.compose.material3.TextButton(onClick=onCalls) {
                         Text("Phone calls",color=HermesColor.warm,style=HermesType.label)
                     }
                     androidx.compose.material3.TextButton(onClick=onOpenSettings) {
-                        Text("Tools & updates",color=HermesColor.mute,style=HermesType.label)
+                        Text("Tools",color=HermesColor.mute,style=HermesType.label)
                     }
                 }
                 }

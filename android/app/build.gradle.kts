@@ -15,7 +15,7 @@ android {
         val attempt = (System.getenv("GITHUB_RUN_ATTEMPT")?.toInt() ?: 1)
         require(attempt in 1..99)
         versionCode = 10000 + serial * 100 + attempt
-        versionName = "9.1.$serial.$attempt"
+        versionName = "9.2.$serial.$attempt"
         if (project.hasProperty("preview")) {
             applicationId = "ai.hermes.bridge.personal"
             manifestPlaceholders["appTitle"] = "Hermes Personal"

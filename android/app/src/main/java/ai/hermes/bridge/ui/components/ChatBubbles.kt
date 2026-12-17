@@ -25,7 +25,7 @@ fun UserBubble(text: String, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .widthIn(max = 300.dp)
                 .background(
-                    HermesColor.accent.copy(alpha = 0.16f),
+                    androidx.compose.ui.graphics.Brush.linearGradient(listOf(HermesColor.raised,androidx.compose.ui.graphics.lerp(HermesColor.bg,HermesColor.pigment,.23f))),
                     RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp),
                 )
                 .padding(horizontal = 14.dp, vertical = 10.dp),

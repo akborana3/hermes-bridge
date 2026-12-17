@@ -13,6 +13,7 @@ import android.app.Application
 class HermesApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        ai.hermes.bridge.ui.theme.HermesColor.load(this)
         androidx.core.content.ContextCompat.registerReceiver(this,object:android.content.BroadcastReceiver() {
             override fun onReceive(ctx:android.content.Context,intent:android.content.Intent) {
                 if(intent.action==android.content.Intent.ACTION_SCREEN_OFF) ActionGate.onLock()

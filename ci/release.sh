@@ -6,8 +6,8 @@ apk=Hermes-Bridge.apk
 repo="repos/$GITHUB_REPOSITORY"
 [[ "$(gh api "$repo/commits/main" --jq .sha)" == "$GITHUB_SHA" ]] || { echo "Superseded build"; exit 0; }
 [[ -s SIGNER.sha256 ]]
-notes="Hermes Personal 9.1. Install over Personal. Phone shortcuts now run from Relay and Direct. Telegram searches can retry without the group suffix and verify the draft. Tap the chat header for the redesigned profile. Update your relay and listener for agent progress events. The v8 tag keeps older updaters compatible."
-gh release create "$tag" --target "$GITHUB_SHA" --title "Hermes Bridge 9.1 · Relay & profiles · $tag" \
+notes="Hermes Personal 9.2 · Jelly. Tap the jelly to speak or drag to bounce. Open chats, calls, live tasks and Studio from Home. Choose a colour, dark theme or reduced motion. Install over the existing Personal app. GitHub keeps the v8 tag for older updaters."
+gh release create "$tag" --target "$GITHUB_SHA" --title "Hermes Bridge 9.2 · Jelly · $tag" \
   --notes "$notes" --latest "$apk" "$apk.sha256"
 dir="$(mktemp -d)"
 for i in 1 2 3; do

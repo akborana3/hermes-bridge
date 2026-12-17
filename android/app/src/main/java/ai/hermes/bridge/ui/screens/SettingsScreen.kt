@@ -113,7 +113,7 @@ fun SettingsScreen(
                 IconButton(onClick=onBack) { Icon(Icons.Filled.ArrowBack,"Back",tint=HermesColor.ink) }
                 Column(Modifier.weight(1f)) {
                     Text("Settings",style=HermesType.title,color=HermesColor.ink)
-                    Text("Hermes Personal  ·  v${state.version}",style=HermesType.caption,color=HermesColor.body)
+                    Text("Hermes Personal · v${state.version}",style=HermesType.caption,color=HermesColor.body)
                 }
                 Text(if(state.mode=="DIRECT") "Direct AI" else "Relay",style=HermesType.label,color=HermesColor.lime,
                     modifier=Modifier.background(HermesColor.raised,MaterialTheme.shapes.large).padding(horizontal=14.dp,vertical=8.dp))
@@ -141,6 +141,13 @@ fun SettingsScreen(
                             if(state.mode=="RELAY") Button(onClick={section=3},modifier=Modifier.fillMaxWidth()) { Text("Set up Hermes relay") }
                             GroupHeader(Icons.Filled.RecordVoiceOver,"Voice & appearance")
                             VoiceSection(state,onToggleSpeakReplies,onToggleStrictVoice)
+                            GroupCard {
+                                Text("Jelly colours",style=HermesType.bodyMedium,color=HermesColor.ink)
+                                JellyPicker()
+                                SettingsSwitchRow("Dark theme","Use deeper colours on every screen",HermesColor.night) {
+                                    HermesColor.select(ctx,dark=it)
+                                }
+                            }
                             OutlinedButton(onClick=onOpenBotProfile,modifier=Modifier.fillMaxWidth()) { Text("Edit name, face and voice") }
                         }
                         1 -> Inbox(state,onRequestPermission)

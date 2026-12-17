@@ -106,21 +106,5 @@ private fun statusText(row: ThreadRow): String = when (row.liveState) {
 /** Static silhouette face used for list rows / small previews — see HeroFace.kt for the animated hero version. */
 @Composable
 fun ShapeFace(shape: String, color: Color, size: androidx.compose.ui.unit.Dp) {
-    Box(
-        modifier = Modifier
-            .size(size)
-            .background(color.copy(alpha = 0.16f), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        androidx.compose.foundation.Canvas(Modifier.size(size)) {
-            val path = ShapeOutline.path(shape, center.x, center.y, size.toPx() / 100f)
-            drawPath(path, color)
-            // two dot eyes, Jaunty-style
-            val eyeY = center.y - size.toPx() * 0.04f
-            val eyeDx = size.toPx() * 0.12f
-            val eyeR = size.toPx() * 0.045f
-            drawCircle(HermesColor.bg, eyeR, androidx.compose.ui.geometry.Offset(center.x - eyeDx, eyeY))
-            drawCircle(HermesColor.bg, eyeR, androidx.compose.ui.geometry.Offset(center.x + eyeDx, eyeY))
-        }
-    }
+    JellyPortrait(shape,color,size)
 }

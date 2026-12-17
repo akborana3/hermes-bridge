@@ -1,5 +1,7 @@
 package ai.hermes.bridge
 
+import ai.hermes.bridge.ui.theme.HermesColor as JellyColors
+import androidx.compose.ui.graphics.toArgb
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context
@@ -23,32 +25,30 @@ import android.view.animation.PathInterpolator
  * native Jaunty component idioms. Pure-code Views, no XML layouts.
  */
 object J {
-    // Palette: deep black base (not pure #000), elevated glass surfaces, one
-    // iris accent. Contrast checked for AA on every text/surface pair below.
-    val bg = 0xFF06070A.toInt()
-    val bg2 = 0xFF0A0C11.toInt()
-    val panel = 0xFF0E1014.toInt()
-    val panel2 = 0xFF141821.toInt()
-    val raised = 0xFF1A1F29.toInt()
-    val stepBg = 0xFF161A21.toInt()
-    val bubble = 0xFF171B22.toInt()
-    val ink = 0xFFEDEEF2.toInt()
-    val body = 0xFFB9BDC8.toInt()
-    val mute = 0xFF8A90A0.toInt()
-    val dim = 0xFF6E7484.toInt()
-    val line = 0x14FFFFFF.toInt()
-    val line2 = 0x26FFFFFF.toInt()
-    val chip = 0x0AFFFFFF.toInt()
-    val accent = 0xFFFF5A36.toInt()      // vermilion: Hermes' heat
-    val accent2 = 0xFFFFB020.toInt()     // amber edge of the aura
-    val warm = 0xFFFFB27A.toInt()
-    val lime = 0xFF9DE7B5.toInt()
-    val done = 0xFF5BE04A.toInt()
-    val needs = 0xFFFFB020.toInt()
-    val working = 0xFF2EA8FF.toInt()
-    val thinking = 0xFF6FA8FF.toInt()
-    val error = 0xFFFFACA1.toInt()
-    val presence = 0xFF34C759.toInt()
+    val bg get()=JellyColors.bg.toArgb()
+    val bg2 get()=JellyColors.bg2.toArgb()
+    val panel get()=JellyColors.surface.toArgb()
+    val panel2 get()=JellyColors.surfaceContainer.toArgb()
+    val raised get()=JellyColors.raised.toArgb()
+    val stepBg get()=JellyColors.stepBg.toArgb()
+    val bubble get()=JellyColors.bubble.toArgb()
+    val ink get()=JellyColors.ink.toArgb()
+    val body get()=JellyColors.body.toArgb()
+    val mute get()=JellyColors.mute.toArgb()
+    val dim get()=JellyColors.dim.toArgb()
+    val line get()=JellyColors.line.toArgb()
+    val line2 get()=JellyColors.line2.toArgb()
+    val chip get()=JellyColors.chip.toArgb()
+    val accent get()=JellyColors.accent.toArgb()
+    val accent2 get()=JellyColors.accent2.toArgb()
+    val warm get()=JellyColors.warm.toArgb()
+    val lime get()=JellyColors.lime.toArgb()
+    val done get()=JellyColors.success.toArgb()
+    val needs get()=JellyColors.needs.toArgb()
+    val working get()=JellyColors.running.toArgb()
+    val thinking get()=JellyColors.thinking.toArgb()
+    val error get()=JellyColors.error.toArgb()
+    val presence get()=JellyColors.presence.toArgb()
 
     /** 15 colours from the maker section of the site. */
     val palette = intArrayOf(

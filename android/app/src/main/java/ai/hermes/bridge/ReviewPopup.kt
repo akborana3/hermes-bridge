@@ -32,8 +32,8 @@ internal object ReviewPopup {
                     orientation=LinearLayout.VERTICAL
                     background=GradientDrawable().apply {
                         cornerRadius=dp(22).toFloat()
-                        setColor(Color.rgb(21,26,36))
-                        setStroke(dp(1),Color.rgb(92,77,64))
+                        setColor(J.panel2)
+                        setStroke(dp(1),J.line2)
                     }
                     setPadding(dp(18),dp(14),dp(18),dp(14))
                     elevation=dp(10).toFloat()
@@ -42,17 +42,17 @@ internal object ReviewPopup {
                     text=content; textSize=size; setTextColor(color)
                     setPadding(0,dp(3),0,dp(3))
                 }
-                panel.addView(line("HERMES   •   REVIEW",12f,Color.rgb(255,177,87)))
-                panel.addView(line(title,18f,Color.WHITE))
-                panel.addView(line(source,12f,Color.LTGRAY))
+                panel.addView(line("HERMES   •   REVIEW",12f,J.accent))
+                panel.addView(line(title,18f,J.ink))
+                panel.addView(line(source,12f,J.mute))
                 val details=ScrollView(app).apply {
-                    addView(line(body,15f,Color.WHITE))
+                    addView(line(body,15f,J.ink))
                     isVerticalScrollBarEnabled=true
                 }
                 panel.addView(details,LinearLayout.LayoutParams(-1,minOf(dp(96),app.resources.displayMetrics.heightPixels/6)))
                 val all=CheckBox(app).apply {
                     text="Approve all · this chat, 15 min"
-                    textSize=14f; setTextColor(Color.WHITE)
+                    textSize=14f; setTextColor(J.ink)
                     filterTouchesWhenObscured=true
                 }
                 if(sessionOption) panel.addView(all)
@@ -61,9 +61,9 @@ internal object ReviewPopup {
                     text=if (allow) "Allow" else "Deny"
                     isAllCaps=false
                     filterTouchesWhenObscured=true
-                    setTextColor(if(allow) Color.BLACK else Color.WHITE)
+                    setTextColor(if(allow) J.bg else J.ink)
                     background=GradientDrawable().apply {
-                        setColor(if(allow) Color.rgb(255,154,68) else Color.rgb(55,63,80))
+                        setColor(if(allow) J.accent else J.raised)
                         cornerRadius=dp(20).toFloat()
                     }
                     setOnClickListener {

@@ -73,6 +73,17 @@ nodes=[el for el in root.iter('node') if el.get("package")=="ai.hermes.bridge.pe
 assert nodes, "No active preview window"
 assert any('RetentionTest' in el.get("text","") for el in nodes), "Saved chat preview missing"
 print("Android 13 launched the signed preview and retained chat data")
+PY
+# Only capture Home on the brand-new AVD with synthetic fixture data.
+if [[ "${GITHUB_ACTIONS:-}" == true && "$(adb get-serialno)" == emulator-* ]]; then
+  javac -d "$RUNNER_TEMP" ci/Preview.java
+  adb exec-out screencap -p | java -Djava.awt.headless=true -cp "$RUNNER_TEMP" Preview BERRY
+  python3 ci/jelly.py
+  adb exec-out screencap -p | java -Djava.awt.headless=true -cp "$RUNNER_TEMP" Preview GRAPE
+fi
+python3 - "$RUNNER_TEMP/start.xml" <<'PY'
+import sys,re,subprocess,xml.etree.ElementTree as ET
+nodes=list(ET.parse(sys.argv[1]).iter('node'))
 for el in nodes:
     if el.get("text")=="Hermes":
         a,b,c,d=map(int,re.findall(r'\d+',el.get("bounds")))
@@ -212,6 +223,11 @@ def tap(predicate):
     a,b,c,d=map(int,re.findall(r'\d+',n.attrib['bounds']))
     adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
     time.sleep(1)
+screen=nodes()
+assert any(n.get('content-desc')=='Grape theme' and ('true' in (n.get('selected'),n.get('checked'))) for n in screen)
+assert any(n.get('content-desc')=='Light theme' for n in screen)
+assert any(n.get('content-desc')=='Enable jelly motion' for n in screen)
+print('Verified saved jelly settings across process restart')
 tap(lambda n:n.get('text')=='DIRECT')
 assert any(n.get('text')=='RELAY' for n in nodes())
 tap(lambda n:n.get('text')=='Hermes')

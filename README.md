@@ -6,7 +6,15 @@ Turn text or speech into a phone task. **Direct** runs shortcuts on the phone an
 
 **Upgrading from 7.x?** Install Personal once alongside the preview. The old preview used a disposable signing key and a different package ID. Keep it installed for its chat history. Android isolates its files and encrypted provider credentials. Configure the providers once in Personal. Future Personal APKs use the same package and signing certificate. Use **Settings → Assistant → App updates → Check update → Download update → Install update**. If Android asks for permission, allow this app as a source and return to Install update. The installer should say Update. Do not uninstall or clear storage.
 
-## Hermes 9.1 · Relay and phone tools
+## Hermes 9.2 · Jelly
+
+Tap the big jelly on Home to talk, or drag and release to bounce it without using the microphone. The four floating buttons open Chats, Calls, Live & tasks and Studio. Tap the recent conversation below the colours to pick up your chat. Hold it for the conversation list. The mode switch and Settings are at the top.
+
+Choose Berry, Mango, Mint, Blueberry or Grape on Home. The moon switches to dark colours. The motion control beside the colours disables idle motion and dragging. You can also change these options in Settings → Assistant → Voice & appearance. Bot profile colours stay separate so custom chat identities survive theme changes.
+
+The one-time launch bar follows local setup. Idle motion pauses when Home is in the background, the keyboard is open, Battery Saver is on or Android reports a low-RAM device. The artwork uses cached native paths and gradients. No remote page or animation download is needed.
+
+## Relay and phone tools
 
 Home and chat share the same owner-command handling. **Open Telegram**, **Battery**, and **Open Telegram, search testing userbot group and write hello there** run locally in either mode, including when the Relay server is unavailable. Leave Studio → Chat only off and enable Accessibility for screen actions. In this example the draft is **hello**. Quote "hello there" to keep both words. The search tries the literal name first, then the name without a trailing “group” for drafts. A similar title requires your selection. Check the draft in Telegram. Hermes never presses Send for this path.
 
@@ -14,7 +22,7 @@ Tap the name at the top of chat for **Assistant** and **Appearance**. The header
 
 ## Live & tasks
 
-The APK uses 9.1 as its display version. GitHub tags keep the v8.0 release channel so installed v8 clients can find and verify this update. Package, signing certificate and increasing version codes remain unchanged.
+The APK uses 9.2 as its display version. GitHub tags keep the v8.0 release channel so installed v8 clients can find and verify this update. Package, signing certificate and increasing version codes remain unchanged.
 
 Open **Home → Live & tasks** in Direct, or open it from a specific chat’s Studio. Enable Android Accessibility, choose **Start live session** and open the target app. The floating control expires after 15 minutes or on screen lock. A running task has its own stop control. Closing the control or revoking a permission cannot undo an action that already ran.
 

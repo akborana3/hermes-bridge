@@ -66,7 +66,7 @@ object Prefs {
     fun botShape(ctx: Context): String = prefs(ctx).getString("bot_shape", "circle") ?: "circle"
     fun setBotShape(ctx: Context, v: String) = prefs(ctx).edit().putString("bot_shape", v).apply()
 
-    /** v9 MAKER bot identity: accent color hex, default "#FF5A36". */
-    fun botColor(ctx: Context): String = prefs(ctx).getString("bot_color", "#FF5A36") ?: "#FF5A36"
+    /** v9 MAKER bot identity: accent color hex, default "#FF355C". */
+    fun botColor(ctx: Context): String = prefs(ctx).getString("bot_color", "#FF355C") ?: "#FF355C"
     fun setBotColor(ctx: Context, v: String) = prefs(ctx).edit().putString("bot_color", v).apply()
 }

@@ -58,7 +58,7 @@ internal object LiveBubble {
                 importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 background=GradientDrawable().apply {
                     cornerRadius=dp(svc,10).toFloat()
-                    setStroke(dp(svc,3),Color.parseColor(if(guide) "#67E3C8" else "#FF995E"))
+                    setStroke(dp(svc,3),if(guide) J.lime else J.accent)
                     setColor(0x225CE7BD)
                 }
             }
@@ -120,12 +120,12 @@ internal object LiveBubble {
                 textSize=13f
                 gravity=Gravity.CENTER
                 contentDescription="Hermes live commands"
-                setTextColor(Color.WHITE)
+                setTextColor(J.ink)
                 elevation=dp(svc,7).toFloat()
                 background=GradientDrawable().apply {
                     cornerRadius=dp(svc,24).toFloat()
-                    setColor(Color.parseColor("#E916222C"))
-                    setStroke(dp(svc,1),Color.parseColor("#60EAC1"))
+                    setColor(J.panel2)
+                    setStroke(dp(svc,1),J.accent)
                 }
             }
             fun open(voice:Boolean=false,tasks:Boolean=false) {

@@ -1,23 +1,25 @@
 <resources>
-    <style name="Theme.HermesBridge" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">#FF5A36</item>
-        <item name="colorOnPrimary">#0B0C10</item>
-        <item name="colorSecondary">#FFB020</item>
-        <item name="colorSurface">#0E1014</item>
-        <item name="colorSurfaceContainer">#141821</item>
-        <item name="colorOnSurface">#EDEEF2</item>
-        <item name="colorOnSurfaceVariant">#8A90A0</item>
-        <item name="android:windowBackground">#06070A</item>
-        <item name="android:statusBarColor">#06070A</item>
-        <item name="android:navigationBarColor">#06070A</item>
-        <item name="android:colorAccent">#FF5A36</item>
+    <style name="Theme.HermesBridge" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">#BE1544</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#7430C0</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorSurfaceContainer">#FFFFFF</item>
+        <item name="colorOnSurface">#251929</item>
+        <item name="colorOnSurfaceVariant">#66596E</item>
+        <item name="android:windowBackground">#FFF3F5</item>
+        <item name="android:statusBarColor">#FFF3F5</item>
+        <item name="android:navigationBarColor">#FFF3F5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:colorAccent">#BE1544</item>
         <item name="materialAlertDialogTheme">@style/Theme.Hermes.Dialog</item>
     </style>
 
     <style name="Theme.Hermes.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
-        <item name="colorSurface">#141821</item>
-        <item name="colorOnSurface">#EDEEF2</item>
-        <item name="colorPrimary">#FF5A36</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorOnSurface">#251929</item>
+        <item name="colorPrimary">#BE1544</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="shapeAppearanceOverlay">@style/Shape.Hermes.Dialog</item>
     </style>

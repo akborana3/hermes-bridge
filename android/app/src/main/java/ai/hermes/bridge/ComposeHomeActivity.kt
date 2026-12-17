@@ -2,11 +2,16 @@ package ai.hermes.bridge
 
 import android.content.Intent
 import android.os.Bundle
-import android.os.Handler
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import ai.hermes.bridge.ui.screens.JellyIntro
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
@@ -24,7 +29,10 @@ import ai.hermes.bridge.ui.theme.HermesTheme
  * state and forwarding actions to the same APIs the classic screen uses.
  */
 class ComposeHomeActivity : ComponentActivity() {
-    private val handler = Handler(Looper.getMainLooper())
+    private var foreground by mutableStateOf(false)
+    private var revision by mutableStateOf(0)
+    private val watcher:(String)->Unit={ id -> if(id=="relay") runOnUiThread { revision++ } }
+    private companion object { var opened=false }
     // NOTE: never touch Context in a property initializer — it runs before the
     // Activity is attached and Prefs would get a null Context (crash on launch).
     private var state by mutableStateOf(
@@ -75,21 +83,37 @@ class ComposeHomeActivity : ComponentActivity() {
         if (code == 11 && g.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) startVoice()
     }
 
-    private val tick = object : Runnable {
-        override fun run() { state = homeState(); handler.postDelayed(this, 900) }
-    }
-
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         J.loadFonts(this)
-        state = homeState()
         window.statusBarColor = J.bg
         window.navigationBarColor = J.bg
         try {
         setContent {
             HermesTheme {
-                HomeScreen(
-                    state = state,
+                var intro by rememberSaveable { mutableStateOf(!opened) }
+                var loaded by remember { mutableStateOf(false) }
+                LaunchedEffect(foreground,revision) {
+                    if(foreground) {
+                        state=withContext(Dispatchers.IO) { homeState() }
+                        loaded=true
+                        // Chat changes are pushed. Only lightweight runtime flags need periodic refresh.
+                        while(true) {
+                            delay(750)
+                            val connected=BridgeService.isRunning && Prefs.connState(this@ComposeHomeActivity)=="connected"
+                            val connection=if(state.mode=="DIRECT") state.connection else if(connected) "CONNECTED" else "OFFLINE"
+                            val action=runtimeState()
+                            if(state.agentState!=action || state.connection!=connection)
+                                state=state.copy(agentState=action,connection=connection)
+                        }
+                    }
+                }
+                if(intro) JellyIntro(loaded) { intro=false;opened=true }
+                else HomeScreen(
+                    foreground=foreground,
+                    onStudio={startActivity(Intent(this,ComposeChatActivity::class.java)
+                        .putExtra("thread","relay").putExtra("studio",true))},
+                    state = if(listening) state.copy(agentState="LISTENING") else state,
                     draft = draft,
                     onLive = { startActivity(Intent(this,LiveActivity::class.java)) },
                     onCalls = { startActivity(Intent(this,CallDeskActivity::class.java)) },
@@ -100,7 +124,8 @@ class ComposeHomeActivity : ComponentActivity() {
                     onOpenThreadLongPress = { startActivity(Intent(this, ComposeChatsActivity::class.java)) },
                     onSetMode = { m ->
                         AiProviders.setMode(this, if (m == "DIRECT") AiProviders.MODE_DIRECT else AiProviders.MODE_RELAY)
-                        state = homeState()
+                        state=state.copy(mode=m)
+                        revision++
                     },
                     onOpenSettings = { startActivity(Intent(this, ComposeSettingsActivity::class.java)) },
                     onOpenChats = { startActivity(Intent(this, ComposeChatsActivity::class.java)) },
@@ -116,20 +141,30 @@ class ComposeHomeActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume() { super.onResume(); handler.post(tick) }
-    override fun onPause() { handler.removeCallbacks(tick); try { recognizer?.cancel() } catch (_: Exception) {}; super.onPause() }
+    override fun onResume() {
+        super.onResume()
+        foreground=true
+        revision++
+        ChatState.watch(watcher)
+    }
+    override fun onPause() {
+        foreground=false
+        listening=false
+        ChatState.unwatch(watcher)
+        try { recognizer?.cancel() } catch (_: Exception) {}
+        super.onPause()
+    }
     override fun onDestroy() { try { recognizer?.destroy() } catch (_: Exception) {}; super.onDestroy() }
 
+    private fun runtimeState()=when {
+        SpeechOutput.speaking -> "SPEAKING"
+        PhoneAgent.running || BridgeRuntime.commandRunning || RelayProgress.pending -> "PROCESSING"
+        BridgeRuntime.listening -> "LISTENING"
+        else -> "IDLE"
+    }
+
     private fun homeState(): HomeUiState {
-        val connected = Prefs.connState(this) == "connected"
-        val running = PhoneAgent.running || BridgeRuntime.commandRunning || RelayProgress.pending
-        val agent = when {
-            SpeechOutput.speaking -> "SPEAKING"
-            running -> "PROCESSING"
-            BridgeRuntime.listening -> "LISTENING"
-            !connected && AiProviders.getMode(this) != AiProviders.MODE_DIRECT -> "ERROR"
-            else -> "IDLE"
-        }
+        val agent=runtimeState()
         val hour = java.time.LocalTime.now().hour
         val greeting = when {
             hour < 5 -> "Late night"
@@ -141,7 +176,7 @@ class ComposeHomeActivity : ComponentActivity() {
         val t = ChatStore.thread(this, "relay") ?: ChatStore.ensureRelay(this)
         return HomeUiState(
             mode = if (AiProviders.getMode(this) == AiProviders.MODE_DIRECT) "DIRECT" else "RELAY",
-            connection = if (AiProviders.getMode(this)==AiProviders.MODE_DIRECT) { if (PhoneAgent.hasProvider(this)) "CONNECTED" else "OFFLINE" } else Prefs.connState(this).uppercase(),
+            connection = if (AiProviders.getMode(this)==AiProviders.MODE_DIRECT) { if (PhoneAgent.hasProvider(this)) "CONNECTED" else "OFFLINE" } else if(BridgeService.isRunning) Prefs.connState(this).uppercase() else "OFFLINE",
             agentState = agent,
             greeting = greeting,
             botShape = t.shape,

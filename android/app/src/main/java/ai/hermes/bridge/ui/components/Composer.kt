@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,12 +46,14 @@ fun Composer(
     onSend: () -> Unit,
     placeholder: String = "Ask Hermes anything…",
     modifier: Modifier = Modifier,
+    listening:Boolean=false,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .background(HermesColor.surfaceContainer.copy(alpha = 0.9f), MaterialTheme.shapes.extraLarge)
-            .border(1.dp, HermesColor.line2, MaterialTheme.shapes.extraLarge)
+            .border(1.2.dp, Brush.horizontalGradient(listOf(HermesColor.line2,
+                HermesColor.pigment.copy(alpha=.42f))),MaterialTheme.shapes.extraLarge)
             .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -63,29 +66,30 @@ fun Composer(
             }
             BasicTextField(
                 value = value,
+                maxLines=4,
                 onValueChange = onValueChange,
                 textStyle = HermesType.body.copy(color = HermesColor.ink),
                 cursorBrush = SolidColor(HermesColor.accent),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        MorphingFab(hasText = value.isNotBlank(), onMicToggle = onMicToggle, onSend = onSend)
+        MorphingFab(hasText = value.isNotBlank(),listening=listening, onMicToggle = onMicToggle, onSend = onSend)
     }
 }
 
 @Composable
-private fun MorphingFab(hasText: Boolean, onMicToggle: () -> Unit, onSend: () -> Unit) {
+private fun MorphingFab(hasText: Boolean,listening:Boolean, onMicToggle: () -> Unit, onSend: () -> Unit) {
     Crossfade(targetState = hasText, label = "mic-send-fab") { showSend ->
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(48.dp)
                 .background(Brush.linearGradient(HermesColor.accentGradient), androidx.compose.foundation.shape.CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             IconButton(onClick = if (showSend) onSend else onMicToggle) {
                 Icon(
-                    imageVector = if (showSend) Icons.Filled.ArrowUpward else Icons.Filled.Mic,
-                    contentDescription = if (showSend) "Send" else "Start voice input",
+                    imageVector = if (showSend) Icons.Filled.ArrowUpward else if(listening) Icons.Rounded.Stop else Icons.Filled.Mic,
+                    contentDescription = if (showSend) "Send" else if(listening) "Stop voice input" else "Start voice input",
                     tint = HermesColor.bg,
                 )
             }

@@ -27,7 +27,10 @@ if [[ ! -s "$ANDROID_AVD_HOME/test.ini" && -s "$ANDROID_AVD_HOME/test.avd/config
 fi
 emulator -list-avds
 adb start-server
-emulator -avd test -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -cores 2 -memory 2048 > "$RUNNER_TEMP/avd.log" 2>&1 &
+# Use Mesa on headless runners. Render at the target resolution from boot.
+sed -i -E 's/^hw.lcd.width *=.*/hw.lcd.width=720/;s/^hw.lcd.height *=.*/hw.lcd.height=1600/;s/^hw.lcd.density *=.*/hw.lcd.density=300/' "$ANDROID_AVD_HOME/test.avd/config.ini"
+emulator -version | head -5 || true
+emulator -avd test -no-window -gpu lavapipe -noaudio -no-boot-anim -no-snapshot -cores 2 -memory 2048 > "$RUNNER_TEMP/avd.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 diagnose() {
@@ -53,8 +56,8 @@ if ! adb shell getprop sys.boot_completed | grep -q 1; then
 fi
 adb shell input keyevent 82
 adb shell wm dismiss-keyguard || true
-adb shell wm size 720x1600
-adb shell wm density 300
+adb shell wm size
+adb shell wm density
 adb install --no-incremental "$RUNNER_TEMP/old.apk"
 adb shell appops set ai.hermes.bridge.personal SYSTEM_ALERT_WINDOW allow
 adb shell am start -W -n ai.hermes.bridge.personal/ai.hermes.bridge.ComposeHomeActivity

@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import ai.hermes.bridge.ui.theme.HermesColor as H
 import ai.hermes.bridge.ui.theme.HermesType as T
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.CompositingStrategy
 import kotlin.math.*
 
 /** Read the frame clock only inside layer updates, leaving layout and illustration caches intact. */
@@ -66,7 +68,10 @@ internal fun JellyScene(
     }
     var shift by remember { mutableStateOf(Offset.Zero) }
     var dragging by remember { mutableStateOf(false) }
-    val position=animateOffsetAsState(shift,if(dragging || !motion) snap() else spring(.42f,245f),label="return")
+    val scope=rememberCoroutineScope()
+    val bounce=remember { Animatable(Offset.Zero,Offset.VectorConverter) }
+    // Pointer changes are observed by the layer, without rebuilding the scene per motion event.
+    val position=remember(motion) { derivedStateOf { if(!motion) Offset.Zero else if(dragging) shift else bounce.value } }
     val source=remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val squash=animateFloatAsState(if(!motion) 0f else if(dragging) -.07f else if(pressed) .15f else 0f,
@@ -101,10 +106,18 @@ internal fun JellyScene(
             .semantics { contentDescription=if(listen) "Stop listening" else "Hermes, tap to talk" }
             .pointerInput(motion) {
                 if(motion) {
-                    fun release() { dragging=false;shift=Offset.Zero }
+                    fun release() {
+                        if(!dragging) return
+                        val start=shift
+                        scope.launch(start=kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                            bounce.snapTo(start)
+                            dragging=false
+                            bounce.animateTo(Offset.Zero,spring(.42f,245f))
+                        }
+                    }
                     try {
                         detectDragGestures(
-                            onDragStart={dragging=true},onDragEnd={ release() },onDragCancel={release()}
+                            onDragStart={shift=bounce.value;dragging=true},onDragEnd={ release() },onDragCancel={release()}
                         ) { change,delta ->
                             change.consume()
                             val lim=size.width*.24f
@@ -131,9 +144,12 @@ internal fun JellyScene(
                 scaleX=1.06f+beat*.22f;scaleY=scaleX
                 alpha=.21f-beat*.16f
             }.background(tint,CircleShape))
-            Box(Modifier.matchParentSize().candyGlass(tint,shape=shape))
+            Box(Modifier.matchParentSize().graphicsLayer {
+                compositingStrategy=CompositingStrategy.Offscreen
+            }.candyGlass(tint,shape=shape))
             Box(Modifier.matchParentSize().graphicsLayer {
                 val t=clock.floatValue
+                compositingStrategy=CompositingStrategy.Offscreen
                 val blink=(abs(t%4.3f-3.7f)/.105f).coerceIn(.08f,1f)
                 scaleY=blink*(if(listen) 1.13f else 1f)
                 translationX=position.value.x*.29f+size.width*sin(t*1.42f)*(if(working) .07f else .016f)
@@ -174,6 +190,7 @@ private fun JellyTool(tool:Candy,label:String,x:Dp,y:Dp,angle:Float,diameter:Dp,
                 scaleX=1.58f;scaleY=1.47f
             }.jellyGlow(tool.tint))
             Box(Modifier.matchParentSize().graphicsLayer {
+                compositingStrategy=CompositingStrategy.Offscreen
                 val t=clock.floatValue*1.95f+bias
                 translationY=sin(t)*3.dp.toPx()
                 rotationZ=angle+cos(t*.86f)*4f

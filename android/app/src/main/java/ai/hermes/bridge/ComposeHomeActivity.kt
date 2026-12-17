@@ -30,6 +30,17 @@ import ai.hermes.bridge.ui.theme.HermesTheme
  */
 class ComposeHomeActivity : ComponentActivity() {
     private var foreground by mutableStateOf(false)
+    // Count completed frames, including time in the GPU queue. A slow graphics
+    // driver can miss deadlines even when the UI thread gets regular callbacks.
+    private var reduceIdle by mutableStateOf(false)
+    private var overBudget=0
+    private val frameMonitor=android.view.Window.OnFrameMetricsAvailableListener { _,m,_ ->
+        if(foreground && !reduceIdle && m.getMetric(android.view.FrameMetrics.FIRST_DRAW_FRAME)==0L) {
+            val cost=m.getMetric(android.view.FrameMetrics.TOTAL_DURATION)
+            overBudget=if(cost>35_000_000L) overBudget+1 else (overBudget-2).coerceAtLeast(0)
+            if(overBudget>=10) reduceIdle=true
+        }
+    }
     private var revision by mutableStateOf(0)
     private val watcher:(String)->Unit={ id -> if(id=="relay") runOnUiThread { revision++ } }
     private companion object { var opened=false }
@@ -110,7 +121,7 @@ class ComposeHomeActivity : ComponentActivity() {
                 }
                 if(intro) JellyIntro(loaded) { intro=false;opened=true }
                 else HomeScreen(
-                    foreground=foreground,
+                    foreground=foreground && !reduceIdle,
                     onStudio={startActivity(Intent(this,ComposeChatActivity::class.java)
                         .putExtra("thread","relay").putExtra("studio",true))},
                     state = if(listening) state.copy(agentState="LISTENING") else state,
@@ -144,11 +155,14 @@ class ComposeHomeActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         foreground=true
+        overBudget=0
+        window.addOnFrameMetricsAvailableListener(frameMonitor,android.os.Handler(mainLooper))
         revision++
         ChatState.watch(watcher)
     }
     override fun onPause() {
         foreground=false
+        window.removeOnFrameMetricsAvailableListener(frameMonitor)
         listening=false
         ChatState.unwatch(watcher)
         try { recognizer?.cancel() } catch (_: Exception) {}

@@ -3,6 +3,8 @@ package ai.hermes.bridge.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -89,7 +91,7 @@ fun ChatScreen(
     onApproveSession: (String) -> Unit = onApprove,
     controls: @Composable () -> Unit = {},
 ) {
-    Scaffold(containerColor = HermesColor.bg) { padding ->
+    Scaffold(containerColor = HermesColor.bg, contentWindowInsets = WindowInsets.safeDrawing) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             ChatHeader(header, onBack, onOpenProfile, onRename, onClear, onToggleVoice, onOpenToolsHelp, onCall, onStudio, onTalk, talking, sessionThread)
             controls()

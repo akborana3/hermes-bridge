@@ -34,6 +34,14 @@ class ComposeChatActivity : ComponentActivity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        // Keep the Compose root in screen coordinates, including on displays with a cutout.
+        // The chat scaffold applies the system and keyboard insets together.
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window,false)
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode=android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         J.loadFonts(this)
         threadId = intent.getStringExtra("thread") ?: "relay"
         draft = intent.getStringExtra("suggestion").orEmpty()

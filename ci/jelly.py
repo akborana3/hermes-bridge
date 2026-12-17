@@ -25,6 +25,11 @@ assert any('Show my battery status' in n.get('text','') for n in nodes)
 assert {'Calls','Studio','Live & tasks','Chats'}.issubset({n.get('text') for n in nodes})
 x,y=control(nodes,"Hermes, tap to talk")
 adb('shell','dumpsys','gfxinfo',app,'reset')
+time.sleep(1.5)
+for line in adb('shell','dumpsys','gfxinfo',app).splitlines():
+    if line.startswith('Total frames rendered'):
+        print("Jelly emulator idle 1.5s",line)
+adb('shell','dumpsys','gfxinfo',app,'reset')
 adb('shell','input','swipe',str(x),str(y),str(x+125),str(y+76),'550')
 time.sleep(1.8)
 for line in adb('shell','dumpsys','gfxinfo',app).splitlines():

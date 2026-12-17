@@ -150,7 +150,10 @@ print('Verified Approve all and manual session end')
 def send(text):
     # Wait for focus and IME resize before typing. Never tap a send action twice.
     field=lambda rows:next(n for n in rows if n.get('class')=='android.widget.EditText')
-    tap(field(nodes()))
+    first=field(nodes())
+    print("Chat input on screen",first.get("bounds"))
+    assert first.get("bounds")!="[0,0][0,0]", "Composer has no accessible tap target"
+    tap(first)
     time.sleep(1)
     for i in range(3):
         page=nodes()
@@ -165,6 +168,7 @@ def send(text):
         if button is not None: break
         time.sleep(.8)
     assert button is not None,[(n.get('text'),n.get('class'),n.get('content-desc'),n.get('bounds')) for n in page]
+    assert button.get("bounds")!="[0,0][0,0]", "Send has no accessible tap target"
     tap(button)
     time.sleep(1)
     return nodes()
@@ -190,7 +194,7 @@ def find(label,tries=6):
         for n in page:
             if (n.get('text') or '').strip().removesuffix('→').strip()==label:
                 return n
-        adb('shell','input','swipe','425','1340','425','700','350')
+        adb('shell','input','swipe','425','1240','425','600','350')
         time.sleep(.6)
     raise AssertionError("Missing UI control: "+label)
 find('TestProvider')

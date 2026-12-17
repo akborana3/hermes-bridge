@@ -17,7 +17,7 @@ internal enum class PrivateAccess(val label:String,val action:String,val explana
     ALERTS("Notification access",Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS,
         "Android gives Hermes access to notifications, including message previews. Select apps in Studio for summaries, call controls and replies. Reviewed results can be shared with your provider or relay. Turn access off in Android Settings at any time."),
     OVERLAY("Display over other apps",Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-        "Hermes can show task controls and approval requests above other apps. You can keep using chat for reviews or turn this off in Android Settings.")
+        "Hermes can show task controls and approval requests above other apps. You can keep using chat for reviews or turn this off in Android Settings.");
 
     fun explain(activity:Activity) {
         AlertDialog.Builder(activity).setTitle(label).setMessage(explanation)

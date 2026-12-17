@@ -314,6 +314,13 @@ function json(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(data));
 }
+// Stop the relay wait immediately. A phone might already have dispatched the action.
+function requestCancel(id) {
+  const active = pending.get(id)?.socket;
+  if (active === phone && phoneOnline()) {
+    active.send(JSON.stringify({ id, action: 'cancel', params: {} }), () => {});
+  }
+}
 function finish(id, status, data) {
   const entry = pending.get(id);
   if (!entry) return;
@@ -584,9 +591,9 @@ async function route(req,res) {
     if (body === null) return;
     if (!body || !validId(body.id)) return json(res, 400, { ok: false, error: 'Missing or invalid id' });
     if (!pending.has(body.id)) return json(res, 404, { ok: false, error: 'Unknown or already finished id' });
-    if (phoneOnline()) phone.send(JSON.stringify({ id: body.id, action: 'cancel', params: {} }), () => {});
+    requestCancel(body.id);
     finish(body.id, 499, { id: body.id, ok: false, error: 'Cancelled by caller' });
-    return;
+    return json(res, 200, { ok: true, id: body.id, status: 'cancel_requested' });
   }
   if (req.method !== 'POST' || !['/cmd', '/agent_message'].includes(url.pathname)) {
     return json(res, 404, { ok: false, error: 'Not found' });
@@ -617,6 +624,7 @@ async function route(req,res) {
   if (typeof action !== 'string' || !action.trim()) {
     return json(res, 400, { ok: false, error: 'Missing or invalid action: provide action or a non-empty path' });
   }
+  if (action === 'cancel') return json(res, 400, { ok: false, error: 'Use POST /cancel with the pending command id' });
   const id = body.id === undefined ? randomUUID() : body.id;
   if (!((typeof id === 'string' && id.length > 0) ||
         (typeof id === 'number' && Number.isFinite(id))) ||
@@ -633,10 +641,17 @@ async function route(req,res) {
   const timeoutMs = Number.isFinite(requested)
     ? Math.max(1000, Math.min(120000, Math.floor(requested)))
     : (HEAVY_ACTIONS.has(action) ? 90000 : 30000);
-  const timer = setTimeout(() => finish(id, 504, { id, ok: false, error: `Command timed out after ${timeoutMs / 1000}s` }), timeoutMs);
+  const timer = setTimeout(() => {
+    requestCancel(id);
+    finish(id, 504, { id, ok: false, error: `Command timed out after ${timeoutMs / 1000}s` });
+  }, timeoutMs);
   pending.set(id, { res, timer, socket, action });
   res.on('close', () => {
-    if (pending.get(id)?.res === res) { clearTimeout(timer); pending.delete(id); }
+    if (pending.get(id)?.res === res) {
+      requestCancel(id);
+      clearTimeout(timer);
+      pending.delete(id);
+    }
   });
   cmdCount++;
   socket.send(JSON.stringify({ id, action, params: body.params ?? {}, timeout_ms: timeoutMs }), (err) => {

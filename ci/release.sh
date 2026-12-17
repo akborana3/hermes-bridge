@@ -27,6 +27,7 @@ Install this APK over Hermes Personal. Keep the installed app and confirm Update
 - Voice playback uses Android speech by default. Online voice is opt-in.
 - Clearer access prompts, narrower permissions and safer provider settings.
 - Relay uses a private connection. Reconnect from Settings after restarting your phone.
+- Update the relay and the phone together. Cancelling a pending relay command now dismisses its review. Check the phone before retrying an action that may already have started.
 - Includes Android 16 compatibility and a tested Android 13 upgrade path.
 
 SHA-256  $(cut -d' ' -f1 "$apk.sha256")"

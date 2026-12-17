@@ -89,6 +89,8 @@ class BridgeService : Service() {
     private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private inner class WsListener(private val generation: Long) : WebSocketListener() {
+        @Volatile private var current: RelayCommand? = null
+
         override fun onOpen(webSocket: WebSocket, response: Response) {
             if (generation != connectionGeneration || !shouldRun) {
                 // Superseded/abandoned sockets must not linger: the relay would
@@ -103,6 +105,7 @@ class BridgeService : Service() {
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            current?.cancel()
             if (generation != connectionGeneration || !shouldRun) return
             try { webSocket.cancel() } catch (_: Exception) {}
             Log.w(TAG, "relay connection failed")
@@ -115,6 +118,7 @@ class BridgeService : Service() {
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            current?.cancel()
             if (generation != connectionGeneration || !shouldRun) return
             if(code==4410 || code==4401) {
                 shouldRun=false
@@ -126,13 +130,20 @@ class BridgeService : Service() {
             }
         }
 
-        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(code, reason) }
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            current?.cancel()
+            webSocket.close(code, reason)
+        }
 
         override fun onMessage(webSocket: WebSocket, text: String) {
             if (generation != connectionGeneration || !shouldRun) return
             try {
                 val msg = JSONObject(text)
                 if (msg.optString("action")=="guest_request") return
+                if (msg.optString("action")=="cancel") {
+                    current?.cancel(msg.opt("id"))
+                    return
+                }
                 // Inbound agent→phone push (not a command): broadcast for display
                 // and optional TTS speak-back, no reply is sent.
                 if (msg.optString("action") == "hermes_message") {
@@ -156,7 +167,8 @@ class BridgeService : Service() {
                 }
                 // Type-tagged messages from the relay are not command responses.
                 if (msg.optString("type").isNotEmpty() && msg.optString("action").isEmpty()) return
-                val id = msg.optString("id", "")
+                val wireId = msg.opt("id") ?: return
+                val id = wireId.toString()
                 val action = msg.optString("action", "")
                 val params = msg.optJSONObject("params") ?: JSONObject()
                 val ctx = this@BridgeService
@@ -166,19 +178,29 @@ class BridgeService : Service() {
                     webSocket.send(JSONObject().put("id",msg.opt("id")).put("ok",false).put("error","Phone busy").toString())
                     return
                 }
+                val command = RelayCommand(wireId)
+                current = command
                 RelayProgress.progress("Working on phone…")
                 commands.execute {
                     try {
                         val reply = try {
                             check(AiProviders.getMode(ctx) == AiProviders.MODE_RELAY) { "Relay disabled" }
-                            check(ActionGate.authorize(ctx,"relay",action,params,true,wait / 1000)) { "Not approved" }
+                            check(ActionGate.authorize(ctx,"relay",action,params,true,wait / 1000,
+                                onReview = { reviewId ->
+                                    command.onReview { ActionGate.decide(reviewId, false) }
+                                })) { "Not approved" }
                             check(generation == connectionGeneration && shouldRun && webSocket === Companion.webSocket &&
                                 android.os.SystemClock.elapsedRealtime() < until && AiProviders.getMode(ctx) == AiProviders.MODE_RELAY) { "Expired" }
+                            check(command.beginDispatch()) { "Cancelled" }
                             dispatcher.dispatch(id,action,params)
                         } catch (e: Exception) { JSONObject().put("ok",false).put("error",e.message ?: "Denied") }
                         reply.put("id",msg.opt("id"))
                         webSocket.send(reply.toString())
-                    } finally { busy.set(false); RelayProgress.progress("Waiting for reply…") }
+                    } finally {
+                        current = null
+                        busy.set(false)
+                        RelayProgress.progress("Waiting for reply…")
+                    }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Invalid relay message")

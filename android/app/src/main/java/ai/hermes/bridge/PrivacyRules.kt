@@ -16,6 +16,12 @@ internal object PrivacyRules {
         if(uri.host.isNullOrBlank() || uri.rawUserInfo!=null || uri.rawQuery!=null ||
             uri.rawFragment!=null || uri.port !in -1..65535 || uri.port==0 ||
             uri.rawAuthority.endsWith(":") || uri.normalize().rawPath!=uri.rawPath) return null
+        // URI.normalize() preserves leading ".." above the root and skips encoded dots.
+        // Check decoded segments before OkHttp resolves a different path for the request.
+        val path = uri.path ?: return null
+        if (path.split('/').any { it == "." || it == ".." } ||
+            path.any { it == '\\' || it.isISOControl() } ||
+            uri.rawPath.contains("%2f", ignoreCase = true)) return null
         return uri
     }
 

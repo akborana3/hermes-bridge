@@ -115,7 +115,8 @@ object ActionGate {
 
     // Scope approval to a locally identified chat and the on-device target.
     fun authorize(ctx: Context, thread: String, action: String, p: JSONObject,
-                  remote: Boolean, seconds: Long = 120, source: String = "Relay"): Boolean {
+                  remote: Boolean, seconds: Long = 120, source: String = "Relay",
+                  onReview: ((String) -> Unit)? = null): Boolean {
         val stamp = epoch.get()
         checkTarget(ctx, action, p)
         if (Vault.prefs(ctx,"controls").getBoolean("chatOnly:$thread",false) && action != "ping") return false
@@ -146,7 +147,8 @@ object ActionGate {
         val detail = preview.toString()
         try {
             require(detail.length <= 4096) { "Action too large to review" }
-            if (paused.value || stamp != epoch.get()) return false
+            if (remote) onReview?.invoke(id)
+            if (paused.value || stamp != epoch.get() || d.latch.count == 0L) return false
             d.needsReturn = target != null
             val title = when(action) {
                 "ai_call" -> "Start a paid AI call?"

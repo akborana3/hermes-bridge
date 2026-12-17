@@ -28,6 +28,17 @@ class PrivacyRulesTest {
         assertNull(PrivacyRules.providerBase("https://token@p.example"))
     }
 
+    @Test fun providerAndRelayRejectAmbiguousPaths() {
+        for (path in listOf("/../app", "/.", "/..", "/%2E%2e", "/v1/.%2e", "/sub/%2e",
+                            "/tenant%2Fapi", "/a%5cb", "/name%00", "/x%0Ay")) {
+            assertNull(path, PrivacyRules.providerBase("https://api.example$path"))
+            assertNull(path, PrivacyRules.relayBase("wss://relay.example$path/phone"))
+            assertFalse(path, PrivacyRules.pairingUrl("wss://relay.example$path/phone"))
+        }
+        assertEquals("https://api.example/team.v1", PrivacyRules.providerBase("https://api.example/team.v1/models"))
+        assertTrue(PrivacyRules.pairingUrl("wss://relay.example/team.v1/phone"))
+    }
+
     @Test fun crashSummariesOmitMessagesAndFilenames() {
         val failure=IllegalStateException("private URL",IllegalArgumentException("secret"))
         failure.stackTrace=arrayOf(StackTraceElement("Test","open","private-token-file",5))

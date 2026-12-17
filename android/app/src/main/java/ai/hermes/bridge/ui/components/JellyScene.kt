@@ -78,7 +78,7 @@ internal fun JellyScene(
     val source=remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val squash=animateFloatAsState(if(!motion) 0f else if(dragging) -.07f else if(pressed) .15f else 0f,
-        spring(.44f,430f),label="squash")
+        if(animate) spring(.44f,430f) else snap(),label="squash")
 
     BoxWithConstraints(modifier,contentAlignment=Alignment.Center) {
         val unit=minOf(maxWidth,maxHeight*1.1f,440.dp)
@@ -107,7 +107,7 @@ internal fun JellyScene(
         val listen=mode=="LISTENING"
         Box(Modifier.size(orb)
             .semantics { contentDescription=if(listen) "Stop listening" else "Hermes, tap to talk" }
-            .pointerInput(motion) {
+            .pointerInput(motion,animate) {
                 if(motion) {
                     fun release() {
                         if(!dragging) return
@@ -115,7 +115,8 @@ internal fun JellyScene(
                         scope.launch(start=kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                             bounce.snapTo(start)
                             dragging=false
-                            bounce.animateTo(Offset.Zero,spring(.42f,245f))
+                            // On slow devices keep the direct drag response and settle quickly.
+                            bounce.animateTo(Offset.Zero,if(animate) spring(.42f,245f) else tween(135))
                         }
                     }
                     try {

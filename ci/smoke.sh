@@ -21,13 +21,15 @@ fi
 export ANDROID_USER_HOME="$HOME/.android"
 export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
 mkdir -p "$ANDROID_AVD_HOME"
-avdmanager create avd -n test -k "$image" -p "$ANDROID_AVD_HOME/test.avd" --force --device pixel_5 <<< "no"
+avdmanager create avd -n test -k "$image" -p "$ANDROID_AVD_HOME/test.avd" --force --device pixel_2 <<< "no"
 if [[ ! -s "$ANDROID_AVD_HOME/test.ini" && -s "$ANDROID_AVD_HOME/test.avd/config.ini" ]]; then
   printf 'avd.ini.encoding=UTF-8\npath=%s/test.avd\ntarget=android-33\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/test.ini"
 fi
 emulator -list-avds
 adb start-server
-# Use Mesa on headless runners. Render at the target resolution from boot.
+# Pixel 5's fixed 136 px camera inset does not scale to 720p. The Android 13
+# uiautomator CLI clips the bottom 136 px of the app area in that setup.
+# Use a rectangular profile with density-scaled system bars and Mesa.
 sed -i -E 's/^hw.lcd.width *=.*/hw.lcd.width=720/;s/^hw.lcd.height *=.*/hw.lcd.height=1600/;s/^hw.lcd.density *=.*/hw.lcd.density=300/' "$ANDROID_AVD_HOME/test.avd/config.ini"
 emulator -version | head -5 || true
 emulator -avd test -no-window -gpu lavapipe -noaudio -no-boot-anim -no-snapshot -cores 2 -memory 2048 > "$RUNNER_TEMP/avd.log" 2>&1 &
@@ -152,7 +154,7 @@ def send(text):
     field=lambda rows:next(n for n in rows if n.get('class')=='android.widget.EditText')
     first=field(nodes())
     print("Chat input on screen",first.get("bounds"))
-    assert first.get("bounds")!="[0,0][0,0]", "Composer has no accessible tap target"
+    assert first.get("bounds")!="[0,0][0,0]", [(n.get('content-desc'),n.get('bounds')) for n in nodes()]
     tap(first)
     time.sleep(1)
     for i in range(3):

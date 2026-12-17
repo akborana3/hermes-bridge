@@ -13,15 +13,22 @@ keystore.jks
 *.jks
 *.keystore
 *.pem
-.env
-**/tokens.env
+*.key
+*.pfx
+*.env
+.env.*
+!.env.example
+!*.env.example
+tokens.env.*
 
 # Runtime state and logs
 relay/node_modules/
 inbox.md
 relay/relay.log
 relay/history.jsonl
+relay/history.jsonl.tmp
 relay/schedules.json
+relay/schedules.json.tmp
 relay/tts-cache/
 *.log
 auto-reply-state.json
@@ -32,8 +39,9 @@ Thumbs.db
 *.zip
 
 relay/users.private.json
+relay/users.private.json.*
 relay/private-state/
 
 # Private Personal signing backup
-Hermes-Personal-Signing.txt
+Hermes-Personal-Signing.txt*
 *.p12

@@ -1,0 +1,17 @@
+[Unit]
+Description=Hermes Bridge (%i)
+After=network.target
+ConditionPathExists=%h/hermes-bridge/relay/tokens.env
+
+[Service]
+Type=simple
+WorkingDirectory=%h/hermes-bridge
+ExecStart=/usr/bin/bash ./skills/hermes-bridge/scripts/bridge.sh %i
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=15s
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

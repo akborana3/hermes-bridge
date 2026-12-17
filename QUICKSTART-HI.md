@@ -1,74 +1,71 @@
-# Hermes Personal शुरू करें
+# Hermes Personal की शुरुआत करें
 
-## Hermes 9.2 की Jelly होम स्क्रीन
+[Android के लिए APK](https://github.com/akborana3/hermes-bridge/releases/latest/download/Hermes-Bridge.apk) · [रिलीज़ और चेकसम](https://github.com/akborana3/hermes-bridge/releases/latest) · [English guide](docs/guide.md)
 
-बोलने के लिए बीच की जेली पर टैप करें। उसे खींचकर छोड़ने से वह उछलेगी। चारों तरफ़ Chats, Calls, Live & tasks और Studio के बटन हैं। अपनी आख़िरी बातचीत खोलने के लिए नीचे चैट दबाएँ।
+## पहला काम बिना API key के
 
-पाँच रंगों में से एक चुनें। ऊपर चाँद दबाने से डार्क थीम चालू होगी। रंगों के पास वाला बटन जेली की हरकत रोकता है। ये सेटिंग अगली बार भी रहती हैं। शुरुआत में लोडिंग बार एक बार दिखता है।
+1. Android 8 या उसके बाद के फ़ोन पर **Hermes-Bridge.apk** इंस्टॉल करें। अगर Personal पहले से है, तो **Update** चुनें। अपना पुराना ऐप या उसका डेटा न हटाएँ।
+2. होम स्क्रीन पर **Direct** रहने दें। नीचे `battery kitni hai` लिखकर भेजें। इसके लिए इंटरनेट, माइक या Accessibility की ज़रूरत नहीं है।
+3. बोलने के लिए बीच की जेली दबाएँ। खींचकर छोड़ने पर वह उछलेगी। नीचे रंग चुनें और ऊपर चाँद दबाकर डार्क थीम आज़माएँ।
 
-## Relay और Direct
+<p align="center">
+  <a href="docs/screenshots/berry.jpg"><img src="docs/screenshots/berry.jpg" width="38%" alt="बेरी थीम में होम स्क्रीन और चैट का बटन"></a>
+  <a href="docs/screenshots/grape.jpg"><img src="docs/screenshots/grape.jpg" width="38%" alt="डार्क मोड में ग्रेप थीम और आवाज़ से काम शुरू करने का बटन"></a>
+</p>
 
-दोनों में **Open Telegram**, **Battery** और **Open Telegram, search testing userbot group and write hello there** जैसे आदेश फ़ोन पर ही चलते हैं। Accessibility चालू और Studio में Chat only बंद रखें। उदाहरण में सिर्फ़ **hello** लिखा जाएगा। दोनों शब्द चाहिए तो **write "hello there"** लिखें। मिलता-जुलता नाम हो तो Telegram में सही चैट चुनें। Draft अपने आप भेजा नहीं जाएगा।
+## अपना मॉडल जोड़ें
 
-चैट के ऊपर नाम दबाकर **Assistant** और **Appearance** खोलें। पुराने Relay पर इंतज़ार का समय दिखेगा। असली Thinking और Working events के लिए अपने कंप्यूटर पर relay और listener दोनों अपडेट करके फिर चलाएँ।
+**Settings → Assistant → Direct → Add provider** खोलें। अपना provider चुनें या **Custom** दबाएँ। HTTPS का base URL डालें और API key अलग फ़ील्ड में भरें। **Save → Choose model** से मॉडल चुनें या उसका पूरा ID लिखें।
 
-## Hermes का Live मोड
+सिर्फ़ बातचीत के लिए **⋮ → Studio → Chat only** चालू करें। फ़ोन पर काम करवाने के लिए इसे बंद रखें और ऐसा मॉडल चुनें जो tools चला सके। फ़ोटो या एक से छह पन्नों वाली PDF समझने के लिए vision वाला मॉडल चुनें।
 
-1. पुराने Personal APK के ऊपर Update करें। पुराने updater के लिए GitHub tag अभी भी v8.0 से शुरू होता है।
-2. **Direct → Live & tasks → Start live session** में Accessibility चालू करें। फिर Telegram जैसे app में जाएँ। Live पर tap से लिखें, hold से बोलें, बाएँ या दाएँ swipe से Tasks खोलें। दो tap से तुरंत रोकें।
-3. **Start hands-free** से दो मिनट तक छोटे voice commands दे सकते हैं। शांत और निजी जगह में इस्तेमाल करें। पास के लोग भी command दे सकते हैं। “Hermes scroll down” या “Hermes pause” बोलें। “Stop” से रोकें।
-4. **Guide Search** बटन दिखाता है। **Tap Search** उसे दबाता है। **Type hello** पहले से चुने हुए field का text बदलता है। इन commands के लिए मॉडल नहीं चाहिए।
-5. चलते काम को बदलने के लिए Live दबाएँ। **Tasks** में अधूरे और नए काम अलग रहते हैं। अगला काम चुनकर चलाएँ। **Teach one tap** सिर्फ़ अगला navigation button सीखता है। हर step के लिए इसे फिर से दबाएँ और **Teach** में जाँचकर save करें।
-6. **Setup** में offline speech, app की preferences, fast model और रोज़ का local summary चुनें। हर model test एक API request भेजता है और खर्च हो सकता है। हमेशा mic या screen video चालू नहीं रहता।
+## फ़ोन को कौन सी अनुमति दें
 
+दूसरे ऐप में स्क्रीन पढ़ने, बटन दबाने या लिखने से पहले **Studio → App access → Only selected apps** चालू करके ऐप चुनें। फिर **Settings → Phone → Accessibility** में जाकर अनुमति दें। यह सुविधा निजी बातचीत भी पढ़ सकती है। जब ज़रूरत न हो, इसे Android की सेटिंग में बंद कर दें।
 
-[नया APK](https://github.com/akborana3/hermes-bridge/releases/latest) · [Relay का setup prompt](README.md#prompt-to-activate-your-own-hermes-relay)
-
-## पहली बार
-
-अगर फ़ोन पर Hermes 7.1 है तो उसे रहने दें। उसमें पुरानी chats और provider settings हैं। Personal का अपना अलग storage है। पहली बार provider फिर से जोड़ना होगा।
-
-1. **Settings → Assistant → Direct** खोलें। **Add provider** से provider चुनें। अपने server के लिए **Custom** चुनें और HTTPS base URL, API key और model ID भरें।
-2. **Choose model** में ऐसा model चुनें जो tool calling समझता हो। सिर्फ़ बातचीत करनी हो तो **Studio → Chat only** चालू करें।
-3. **Settings → Phone** में Accessibility चालू करें। अब हर app का package नाम डालना ज़रूरी नहीं है। अगर आप सिर्फ़ चुने हुए apps में काम कराना चाहते हैं, तो **Open Studio → App access → Only selected apps** चालू करें। Notifications के लिए apps अलग से चुनें।
-4. Home पर चेहरा दबाकर बोलें या नीचे लिखें। पहले `battery` लिखकर जाँचें। Direct में यह command बिना model के भी चलती है।
-
-## किस काम के लिए क्या चाहिए
-
-| बोलें या लिखें | क्या करना होगा |
+| आप लिखें | क्या होगा |
 | --- | --- |
-| `Call Aman` | Contacts और Outgoing calls दें। नंबर जाँचकर मंज़ूरी दें। फ़ोन की अनुमति नहीं दी तो dialer में खुद Call दबाएँ। |
-| `WhatsApp Aman: hello` | Contacts और Accessibility दें। अगर Only selected apps चालू है, तो WhatsApp भी चुनें। नाम, नंबर और message एक बार जाँचें। अगर दो नंबर मिलें या chat का नाम अलग दिखे, तो खुद सही व्यक्ति चुनें। |
-| `Maps Jaipur station` | जगह की जाँच करके Maps खोलने की मंज़ूरी दें। |
-| `aaj ka schedule` | Calendar दें। यह अगले 24 घंटे के events देखता है। |
-| `terminal uptime` | यह read-only command सीधे चलती है। बाकी उपलब्ध commands **Phone → Local terminal** में हैं। |
+| `aaj ka schedule` | Calendar की अनुमति मिलने पर अगले 24 घंटे के कार्यक्रम दिखेंगे। |
+| `Maps Jaipur station` | मैप्स ऐप में जगह खोजी जाएगी। |
+| `Telegram Team: Hello` | Team नाम की चैट में ड्राफ़्ट तैयार होगा। जाँचकर आप खुद Send दबाएँ। |
+| `WhatsApp Aman: Hello` | नाम, नंबर और मैसेज जाँचें। सही संपर्क और ज़रूरी अनुमतियाँ मिलने पर मंज़ूरी के बाद Hermes Send दबा सकता है। |
+| `Call Aman` | फ़ोन की अनुमति हो तो कॉल का अनुरोध जाएगा। वरना डायलर में आप कॉल कर सकते हैं। |
+| `terminal uptime` | फ़ोन कितनी देर से चल रहा है, यह दिखेगा। बाक़ी कमांड **Phone → Local terminal** में हैं। |
 
-Chat के ऊपर फ़ोन का निशान आपको voice home पर लाता है। लगातार बोलकर बात करने के लिए Direct chat के मेनू में **Talk in chat** चुनें। काम रोकने के लिए उसी मेनू के task controls खोलें।
+Telegram में अपना असली चैट नाम लिखें। `Open Telegram, search Team group and write "hello there"` में दोनों शब्द लिखे जाएँगे। मिलता-जुलता नाम हो तो सही चैट खुद चुनें। अलग ड्राफ़्ट पहले से हो तो Hermes रुक जाएगा।
 
-## दूसरे app से बाहर आए बिना मंज़ूरी दें
+## काम रोकें या फिर शुरू करें
 
-**Settings → Phone → Enable approval pop-ups** पर जाएँ और Android में दूसरे apps के ऊपर दिखाने की अनुमति दें। साधारण navigation, search और message draft के लिए हर बार मंज़ूरी नहीं माँगी जाती। भेजने या कॉल करने से पहले सामान्य तौर पर पूछेगा। अगर Android pop-up रोकता है तो **Show alerts** चालू रखें। Notification दबाकर उसी chat में जा सकते हैं।
+- दूसरी ऐप में रहते हुए मंज़ूरी देने के लिए **Settings → Phone → Enable approval pop-ups** चुनें। नाम और मैसेज जाँचकर **Allow** या **Deny** दबाएँ।
+- **Approve all** के बाद उसी Direct चैट में 15 मिनट तक कुछ कॉल और मैसेज बिना दोबारा पूछे जा सकते हैं। इसे तुरंत बंद करने के लिए **End now** दबाएँ। स्क्रीनशॉट, फ़ाइल में बदलाव, भुगतान वाले AI कॉल और निजी जानकारी के लिए अलग जाँच रहती है।
+- काम रोकने के लिए चैट में **⋮ → Stop** दबाएँ। पहले से भेजे गए अनुरोध का असर उस ऐप में जाँचें।
+- 429 या 503 आने पर उसी चैट में `retry` या `complete my last task` लिखें। बाकी अधूरे काम **Live & tasks → Tasks** में मिलेंगे। अगर कोई संदेश भेजा जा चुका है या नहीं, यह साफ़ न हो तो पहले उस चैट में जाँचें।
 
-**Direct chat → ⋮ → Approve all** चालू करने पर उसी chat के अगले कामों में message भेजना और call करना भी बिना दोबारा पूछे हो सकता है। दूसरी app पर जाने से session जारी रहता है। **End now** से तुरंत बंद करें। 15 मिनट बाद, स्क्रीन बंद होने पर या chat बंद करने, Pause या Stop दबाने पर यह बंद हो जाता है।
+## आवाज़ और Live
 
-Paid AI calls, screenshot, निजी जानकारी पढ़ने, files बदलने और भुगतान या सुरक्षा से जुड़े पहचाने गए controls के लिए अलग जाँच बनी रहती है। Relay को इस session की मंज़ूरी नहीं मिलती। App के button का नाम देखकर जोखिम का अंदाज़ा लगाया जाता है, इसलिए अनजान app में अपने फ़ोन पर नज़र रखें।
+**Direct → Live & tasks → Live** में **Start live session** दबाएँ। फिर जिस ऐप में काम करना है उसे खोलें। तैरते बटन को दबाकर लिखें, दबाए रखकर बोलें, दाएँ या बाएँ खिसकाकर कामों की सूची खोलें। दो बार दबाने से काम और Live दोनों रुकते हैं।
 
-## बिना पूछे सुझाव
+- `Guide Search` बटन दिखाता है। `Tap Search` उसे दबाता है। `Type hello` चुने हुए फ़ील्ड का मौजूदा टेक्स्ट बदलता है।
+- **Start hands-free** से दो मिनट तक छोटे आदेश दे सकते हैं। आसपास के लोग भी आदेश दे सकते हैं। किसी निजी जगह पर “Hermes scroll down” या “Hermes pause” बोलकर देखें। “Stop” से रोकें।
+- **Teach one tap** एक बार में एक बटन सीखता है। **Teach** में हर स्टेप जाँचकर सेव करें। **Setup** में रोज़ की रिपोर्ट, ऐप की पसंद और उपलब्ध होने पर **On-device speech only** चुनें।
+- **Settings → Assistant → Voice & appearance** में **Speak replies aloud** चालू करें। सामान्य तौर पर Android की आवाज़ इस्तेमाल होती है। **Online voice** चुनने पर पढ़ा जाने वाला टेक्स्ट Monica.im तक जा सकता है।
 
-**Settings → Inbox → Proactive suggestions** चालू करें। Calendar से अगले दो घंटे का event और Call history से पिछले 24 घंटे की अनदेखी missed calls मिलती हैं। फ़ोन में 1 GB से कम जगह बची तो storage का सुझाव दिखता है। **Show alerts** की अनुमति देने पर notification भी मिलती है। Android background checks को देर से चला सकता है।
+## कॉल और रोज़ के सुझाव
 
-## Relay और incoming requests
+**Calls → This phone** में SIM, WhatsApp या Telegram चुनें। ऐप कॉल के लिए Accessibility और चैट का सही नाम चाहिए। आने वाली WhatsApp या Telegram कॉल उठाने के लिए Notification access और Studio में उस ऐप का चयन ज़रूरी है। **Answer once** अगले 60 सेकंड में उसी चैनल की किसी भी कॉल को उठा सकता है। फ़ोन अनलॉक और यह स्क्रीन खुली रखें।
 
-- अपने कंप्यूटर के Hermes Agent को [setup prompt](README.md#prompt-to-activate-your-own-hermes-relay) दें। Device token सिर्फ़ अपने host पर private input में डालें। उसे किसी chat या GitHub issue में न लिखें।
-- **Relay** में अपने server का `wss://…/phone` URL डालकर **Save & connect** दबाएँ। Agent से ping जाँच करवाएँ। Chat के जवाबों के लिए listener चलना चाहिए। Relay chat में `/phone help` से उपलब्ध shortcuts दिखते हैं।
-- **Home → Phone calls → This phone** में SIM, WhatsApp या Telegram चुनें। Direct chat में `Call Aman`, `WhatsApp call Aman` या `Aman ko Telegram par call karo` लिखें। App calls के लिए Accessibility और सही chat का नाम ज़रूरी है।
-- Incoming SIM call उठाने के लिए Answer calls दें। Telegram और WhatsApp के लिए Notification access दें और Studio → App access में app चुनें। Answer तभी दिखेगा जब app सही notification action दे। वरना उसी app में call उठाएँ।
-- अगली एक call के लिए channel चुनकर **Answer once → Auto-answer next … call** दबाएँ। 60 सेकंड तक इसी screen पर unlocked रहें। उस app का कोई भी caller कमरे की आवाज़ सुन सकता है। Full-screen call आने पर यह रुक सकता है। SIM के लिए Android 12+, Phone state और Answer calls चाहिए।
-- Android 13 पर Hermes उसी फ़ोन की call में सीधे अपनी आवाज़ नहीं भेज सकता। पहला फ़ोन speaker पर रखें। दूसरे Android पर Hermes में provider और model चुनें। **Phone calls → Second phone** खोलकर mic दें, भाषा चुनें और परिचय सुनाएँ। सामने वाले की सहमति के बाद ही listening शुरू करें। आवाज़ speech service और शब्द AI provider के पास जा सकते हैं। Call खत्म होने पर **Stop assistant** दबाएँ। Caller का काम chat में देखकर ही submit करें।
-- Telegram में सिर्फ़ draft के लिए `Telegram Team: Hello` लिखें। पुराना draft अलग हो तो Hermes रुकेगा। 429 या 503 के बाद उसी chat में `retry` या `complete my last task` लिखें। अगर पहले action का नतीजा साफ़ नहीं है तो उसे जाँचकर नया निर्देश दें।
+दूसरे Android से बातचीत में मदद के लिए पहले फ़ोन पर स्पीकर चालू करें। दूसरे पर **Calls → Second phone** खोलकर भाषा और मक़सद चुनें। पहले परिचय सुनाएँ और सामने वाले की सहमति मिलने पर ही सुनना शुरू करें। अंत में **Stop assistant** दबाएँ। [कॉल की सीमाएँ देखें](docs/guide.md#voice-and-calls)।
 
-## अगली बार update
+**Settings → Inbox → Proactive suggestions** से आने वाले कार्यक्रम, छूटी हुई कॉल और कम स्टोरेज की सूचना मिल सकती है। Android बैकग्राउंड में जाँच करने में देर कर सकता है।
 
-**Settings → Assistant** के नीचे **Check update → Download update → Install update** चुनें। Android की अनुमति माँगी जाए तो Hermes को install की अनुमति दें और वापस आकर **Install update** फिर से दबाएँ। पुराने Personal app पर **Update** का विकल्प आना चाहिए। अगर ऐसा न हो तो uninstall या clear data न करें। Package और signing certificate जाँचें।
+## कंप्यूटर पर Hermes Agent से जोड़ें
 
-सिर्फ़ repository owner को पहली बार [GitHub Actions secret](https://github.com/akborana3/hermes-bridge/settings/secrets/actions/new) बनाना है। नाम `PREVIEW_KEYSTORE_BASE64` रखें और निजी signing backup की पूरी एक लाइन उसकी value में डालें। सुरक्षित offline copy रखें। यह signing key किसी और को न दें।
+1. **Settings → Relay → Relay setup guide → Copy prompt** से निर्देश अपने कंप्यूटर के Hermes Agent को दें। [मैनुअल सेटअप](docs/relay.md) भी उपलब्ध है।
+2. Device token सिर्फ़ अपने कंप्यूटर के निजी इनपुट में डालें। इसे URL, चैट या GitHub issue में न लिखें।
+3. फ़ोन पर `wss://your-host/phone` में अपना असली होस्ट डालकर **Save & connect** दबाएँ। होस्ट पर **status**, फिर **ping**, फिर **listen** चलाएँ। Relay चैट में `/phone help` से जाँचें। फ़ोन रीस्टार्ट होने पर दोबारा कनेक्ट करें।
+
+## डेटा और अपडेट
+
+- AI मॉडल के पास हाल के मैसेज, नोट्स, अटैचमेंट और स्क्रीन का टेक्स्ट जा सकता है। **Backup provider** चालू होने पर दूसरे provider के पास भी यही डेटा जा सकता है। दोनों का खर्च लग सकता है।
+- ऐप की चैट फ़ोन पर रहती है। Android बैकअप से उसे वापस पाने की उम्मीद न रखें। पुराने 7.x preview को उसकी चैट के लिए रहने दें। नए Personal में provider दोबारा जोड़ना होगा।
+- अगली बार **Settings → Assistant → App updates → Check update → Download update → Install update** दबाएँ। Android अनुमति माँगे तो वापस आकर **Install update** फिर दबाएँ। पुराने updater के लिए GitHub का टैग अभी भी `v8.0.` से शुरू होता है। [APK की जाँच करें](docs/release.md#check-a-download)।

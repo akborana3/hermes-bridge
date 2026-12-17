@@ -28,7 +28,6 @@ import ai.hermes.bridge.ui.theme.HermesColor as H
 import ai.hermes.bridge.ui.theme.HermesType as T
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import androidx.compose.ui.graphics.CompositingStrategy
 import kotlin.math.*
 
 /** Read the frame clock only inside layer updates, leaving layout and illustration caches intact. */
@@ -57,12 +56,16 @@ internal fun JellyScene(
     LaunchedEffect(animate,active,working) {
         if(animate) {
             var last=withFrameNanos { it }
+            var slow=0
             while(true) {
                 delay(if(active || working) 13L else 26L)
                 withFrameNanos { now ->
+                    // Stop decorative redraws if this device repeatedly misses our idle cadence.
+                    slow=if(now-last>65_000_000L) slow+1 else (slow-1).coerceAtLeast(0)
                     clock.floatValue+=((now-last)/1_000_000_000f).coerceIn(0f,.06f)
                     last=now
                 }
+                if(slow>=8) { clock.floatValue=0f;break }
             }
         }
     }
@@ -144,12 +147,9 @@ internal fun JellyScene(
                 scaleX=1.06f+beat*.22f;scaleY=scaleX
                 alpha=.21f-beat*.16f
             }.background(tint,CircleShape))
-            Box(Modifier.matchParentSize().graphicsLayer {
-                compositingStrategy=CompositingStrategy.Offscreen
-            }.candyGlass(tint,shape=shape))
+            Box(Modifier.matchParentSize().candyGlass(tint,shape=shape))
             Box(Modifier.matchParentSize().graphicsLayer {
                 val t=clock.floatValue
-                compositingStrategy=CompositingStrategy.Offscreen
                 val blink=(abs(t%4.3f-3.7f)/.105f).coerceIn(.08f,1f)
                 scaleY=blink*(if(listen) 1.13f else 1f)
                 translationX=position.value.x*.29f+size.width*sin(t*1.42f)*(if(working) .07f else .016f)
@@ -190,7 +190,6 @@ private fun JellyTool(tool:Candy,label:String,x:Dp,y:Dp,angle:Float,diameter:Dp,
                 scaleX=1.58f;scaleY=1.47f
             }.jellyGlow(tool.tint))
             Box(Modifier.matchParentSize().graphicsLayer {
-                compositingStrategy=CompositingStrategy.Offscreen
                 val t=clock.floatValue*1.95f+bias
                 translationY=sin(t)*3.dp.toPx()
                 rotationZ=angle+cos(t*.86f)*4f

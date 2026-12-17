@@ -1,4 +1,4 @@
-"""Home UI regression checks. Run only on the CI emulator containing RetentionTest."""
+"""Home UI regression checks. Run only on the CI emulator containing Show my battery status."""
 import os, re, subprocess, time, xml.etree.ElementTree as ET
 
 app="ai.hermes.bridge.personal"
@@ -21,7 +21,7 @@ def tap(nodes,name):
     time.sleep(.45)
 assert os.getenv('GITHUB_ACTIONS')=='true' and adb('get-serialno').startswith('emulator-')
 nodes=page()
-assert any('RetentionTest' in n.get('text','') for n in nodes)
+assert any('Show my battery status' in n.get('text','') for n in nodes)
 assert {'Calls','Studio','Live & tasks','Chats'}.issubset({n.get('text') for n in nodes})
 x,y=control(nodes,"Hermes, tap to talk")
 adb('shell','dumpsys','gfxinfo',app,'reset')

@@ -2,6 +2,10 @@ package ai.hermes.bridge.ui.components
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.draw.DrawResult
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -37,8 +41,23 @@ private fun path(d:String)=requireNotNull(PathParser.createPathFromPathData(d)).
 private val snow=Color.White
 private val pupil=Color(0xFF1A0A20)
 
-/** No bitmap assets, blur or full-window layers. Brushes and paths are cached at layout size. */
-internal fun Modifier.candyGlass(tint:Color,tool:Candy?=null,shape:String="circle")=drawWithCache {
+/** Rasterize the gradients once per shape, tint and layout size. Moving a jelly only transforms
+ * its local texture. Keep transient layers bounded on high-density phones and tablets. */
+private fun CacheDrawScope.sprite(limit:Int=480,paint:DrawScope.()->Unit):DrawResult {
+    val edge=size.minDimension.toInt().coerceIn(1,limit)
+    val pixels=ImageBitmap(edge,edge)
+    val extent=Size(edge.toFloat(),edge.toFloat())
+    CanvasDrawScope().draw(this,layoutDirection,Canvas(pixels),extent,paint)
+    pixels.prepareToDraw()
+    val dest=IntSize(size.width.toInt(),size.height.toInt())
+    return onDrawBehind { if(dest.width>0 && dest.height>0) drawImage(pixels,dstSize=dest) }
+}
+
+@Composable
+internal fun Modifier.candyGlass(tint:Color,tool:Candy?=null,shape:String="circle")=
+    then(remember(tint,tool,shape) { glass(tint,tool,shape) })
+
+private fun glass(tint:Color,tool:Candy?,shape:String)=Modifier.drawWithCache {
     val round=shape=="circle" || shape=="bubble"
     val body=when {
         tool!=null -> path(tool.contour)
@@ -69,8 +88,8 @@ internal fun Modifier.candyGlass(tint:Color,tool:Candy?=null,shape:String="circl
     val whiteStroke=Stroke(width=if(tool==null) 4.1f else 4.8f,cap=StrokeCap.Round)
     val outside=Stroke(width=if(tool==null && round) 1f else 2f,join=StrokeJoin.Round)
     val rimStroke=Stroke(width=1.25f,cap=StrokeCap.Round)
-    val scaleFactor=size.minDimension/100f
-    onDrawBehind {
+    sprite {
+        val scaleFactor=size.minDimension/100f
         scale(scaleFactor,scaleFactor,pivot=Offset.Zero) {
             drawPath(body,bodyBrush)
             drawPath(body,depth)
@@ -88,10 +107,11 @@ internal fun Modifier.candyGlass(tint:Color,tool:Candy?=null,shape:String="circl
     }
 }
 
-internal fun Modifier.jellyEyes()=drawWithCache {
-    val scaleFactor=size.minDimension/100f
+internal fun Modifier.jellyEyes()=then(eyes)
+private val eyes=Modifier.drawWithCache {
     val eyeBrush=Brush.verticalGradient(listOf(Color(0xFF100718),pupil,Color(0xFF421831)),36f,55f)
-    onDrawBehind {
+    sprite(300) {
+        val scaleFactor=size.minDimension/100f
         scale(scaleFactor,scaleFactor,Offset.Zero) {
             for(i in 0..1) {
                 val x=39.3f+i*21.4f
@@ -103,11 +123,16 @@ internal fun Modifier.jellyEyes()=drawWithCache {
     }
 }
 
-internal fun Modifier.jellyGlow(tint:Color)=drawWithCache {
-    val shade=Brush.radialGradient(listOf(tint.copy(alpha=.36f),tint.copy(alpha=.21f),tint.copy(alpha=0f)),
-        center=Offset(size.width*.5f,size.height*.5f),radius=size.minDimension*.5f)
-    onDrawBehind { drawCircle(shade) }
-}
+@Composable
+internal fun Modifier.jellyGlow(tint:Color)=then(remember(tint) {
+    Modifier.drawWithCache {
+        sprite(112) {
+            val shade=Brush.radialGradient(listOf(tint.copy(alpha=.36f),tint.copy(alpha=.21f),tint.copy(alpha=0f)),
+                center=center,radius=size.minDimension*.5f)
+            drawCircle(shade)
+        }
+    }
+})
 
 @Composable
 internal fun JellyPortrait(shape:String,color:Color,size:Dp,modifier:Modifier=Modifier) {

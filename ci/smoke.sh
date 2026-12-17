@@ -80,7 +80,7 @@ for attempt in 1 2 3; do
   echo "Reading Home on Android 13 (attempt $attempt)"
   if timeout 20 adb shell uiautomator dump /sdcard/start.xml &&
      timeout 10 adb pull /sdcard/start.xml "$RUNNER_TEMP/start.xml" &&
-     grep -q "RetentionTest" "$RUNNER_TEMP/start.xml"; then break; fi
+     grep -q "Show my battery status" "$RUNNER_TEMP/start.xml"; then break; fi
   sleep 1
 done
 python3 - "$RUNNER_TEMP/start.xml" <<'PY'
@@ -88,7 +88,7 @@ import sys,re,subprocess,xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1])
 nodes=[el for el in root.iter('node') if el.get("package")=="ai.hermes.bridge.personal"]
 assert nodes, "No active preview window"
-assert any('RetentionTest' in el.get("text","") for el in nodes), "Saved chat preview missing"
+assert any('Show my battery status' in el.get("text","") for el in nodes), "Saved chat preview missing"
 print("Android 13 launched the signed preview and retained chat data")
 PY
 # Only capture Home on the brand-new AVD with synthetic fixture data.
@@ -148,11 +148,24 @@ screen=nodes()
 assert not any('End now' in n.get('text','') for n in screen)
 print('Verified Approve all and manual session end')
 def send(text):
-    tap(next(n for n in nodes() if n.get('class')=='android.widget.EditText'))
-    time.sleep(.6)
+    # Wait for focus and IME resize before typing. Never tap a send action twice.
+    field=lambda rows:next(n for n in rows if n.get('class')=='android.widget.EditText')
+    tap(field(nodes()))
+    time.sleep(1)
+    for i in range(3):
+        page=nodes()
+        if field(page).get('focused')=='true': break
+        tap(field(page))
+        time.sleep(1)
     adb('shell','input','text',text)
-    time.sleep(.6)
-    tap(next(n for n in nodes() if n.get('content-desc')=='Send'))
+    time.sleep(1)
+    for i in range(4):
+        page=nodes()
+        button=next((n for n in page if n.get('content-desc')=='Send'),None)
+        if button is not None: break
+        time.sleep(.8)
+    assert button is not None,[(n.get('text'),n.get('class'),n.get('content-desc'),n.get('bounds')) for n in page]
+    tap(button)
     time.sleep(1)
     return nodes()
 screen=send('hi')
@@ -254,6 +267,8 @@ tap(lambda n:n.get('text')=='DIRECT')
 assert any(n.get('text')=='RELAY' for n in nodes())
 tap(lambda n:n.get('text')=='Hermes')
 tap(lambda n:n.get('class')=='android.widget.EditText')
+time.sleep(1)
+nodes()
 adb('shell','input','text','open%stelegram,%ssearch%stesting%suserbot%sgroup%sand%swrite%shello%sthere')
 time.sleep(1)
 tap(lambda n:n.get('content-desc')=='Send')

@@ -167,7 +167,7 @@ class ComposeHomeActivity : ComponentActivity() {
         val agent=runtimeState()
         val hour = java.time.LocalTime.now().hour
         val greeting = when {
-            hour < 5 -> "Late night"
+            hour < 5 -> "Hello, night owl"
             hour < 12 -> "Good morning"
             hour < 17 -> "Good afternoon"
             hour < 22 -> "Good evening"

@@ -8,7 +8,7 @@ cp android/{build.gradle.kts,settings.gradle.kts,gradle.properties} "$dest/"
 cp -r android/gradle "$dest/"
 cp -r android/app/{src,build.gradle.kts} "$dest/app/"
 sed -i 's/versionCode = 10000 + serial \* 100 + attempt/versionCode = 9000/' "$dest/app/build.gradle.kts"
-sed -i '/ChatStore.ensureRelay(this)/a\        ChatRecorder.user(this,"relay","RetentionTest")\n        AiProviders.add(this,AiProviders.Provider("fixture","TestProvider","https://example.invalid/v1","test-only"))' "$dest/app/src/main/java/ai/hermes/bridge/HermesApp.kt"
+sed -i '/ChatStore.ensureRelay(this)/a\        ChatRecorder.user(this,"relay","Show my battery status")\n        AiProviders.add(this,AiProviders.Provider("fixture","TestProvider","https://example.invalid/v1","test-only"))' "$dest/app/src/main/java/ai/hermes/bridge/HermesApp.kt"
 sed -i '/ChatStore.ensureRelay(this)/a\        check(TaskShelf.add(this,"relay","battery"))' "$dest/app/src/main/java/ai/hermes/bridge/HermesApp.kt"
 # Synthetic interrupted draft. The emulator has no messenger and no Accessibility service.
 sed -i '/ChatStore.ensureRelay(this)/a\        PendingTask.begin(this,"relay","open telegram and search testing userbot and agent group and write hello from Hermes app",false)!!.after("open_app",true,"telegram")' "$dest/app/src/main/java/ai/hermes/bridge/HermesApp.kt"

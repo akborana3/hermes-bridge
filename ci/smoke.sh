@@ -30,6 +30,13 @@ adb start-server
 emulator -avd test -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -cores 2 -memory 2048 > "$RUNNER_TEMP/avd.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
+diagnose() {
+  echo "Emulator check failed at line $1"
+  adb devices || true
+  timeout 8 adb logcat -d -b crash | tail -24 || true
+  tail -12 "$RUNNER_TEMP/avd.log"
+}
+trap 'diagnose $LINENO' ERR
 for n in {1..90}; do
   if ! kill -0 "$pid" 2>/dev/null; then
     tail -40 "$RUNNER_TEMP/avd.log"
@@ -46,7 +53,9 @@ if ! adb shell getprop sys.boot_completed | grep -q 1; then
 fi
 adb shell input keyevent 82
 adb shell wm dismiss-keyguard || true
-adb install "$RUNNER_TEMP/old.apk"
+adb shell wm size 720x1600
+adb shell wm density 300
+adb install --no-incremental "$RUNNER_TEMP/old.apk"
 adb shell appops set ai.hermes.bridge.personal SYSTEM_ALERT_WINDOW allow
 adb shell am start -W -n ai.hermes.bridge.personal/ai.hermes.bridge.ComposeHomeActivity
 sleep 5
@@ -60,12 +69,17 @@ done
 grep -q 'Hermes approval' "$RUNNER_TEMP/windows.txt" || { echo "Review window missing"; adb logcat -d -b crash; exit 1; }
 echo "Verified approval overlay over the Android launcher"
 adb shell am force-stop ai.hermes.bridge.personal
-adb install -r Hermes-Bridge.apk
+adb install --no-incremental -r Hermes-Bridge.apk
 adb shell am start -W -n ai.hermes.bridge.personal/ai.hermes.bridge.ComposeHomeActivity
 sleep 5
 adb shell pidof ai.hermes.bridge.personal || { adb logcat -d -b crash; exit 1; }
-adb shell uiautomator dump /sdcard/start.xml
-adb exec-out cat /sdcard/start.xml > "$RUNNER_TEMP/start.xml"
+for attempt in 1 2 3; do
+  echo "Reading Home on Android 13 (attempt $attempt)"
+  if timeout 20 adb shell uiautomator dump /sdcard/start.xml &&
+     timeout 10 adb pull /sdcard/start.xml "$RUNNER_TEMP/start.xml" &&
+     grep -q "RetentionTest" "$RUNNER_TEMP/start.xml"; then break; fi
+  sleep 1
+done
 python3 - "$RUNNER_TEMP/start.xml" <<'PY'
 import sys,re,subprocess,xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1])
@@ -77,9 +91,14 @@ PY
 # Only capture Home on the brand-new AVD with synthetic fixture data.
 if [[ "${GITHUB_ACTIONS:-}" == true && "$(adb get-serialno)" == emulator-* ]]; then
   javac -d "$RUNNER_TEMP" ci/Preview.java
-  adb exec-out screencap -p | java -Djava.awt.headless=true -cp "$RUNNER_TEMP" Preview BERRY
+  preview() {
+    adb shell screencap -p /sdcard/preview.png
+    adb pull /sdcard/preview.png "$RUNNER_TEMP/preview.png"
+    java -Djava.awt.headless=true -cp "$RUNNER_TEMP" Preview "$1" < "$RUNNER_TEMP/preview.png"
+  }
+  preview BERRY
   python3 ci/jelly.py
-  adb exec-out screencap -p | java -Djava.awt.headless=true -cp "$RUNNER_TEMP" Preview GRAPE
+  preview GRAPE
 fi
 python3 - "$RUNNER_TEMP/start.xml" <<'PY'
 import sys,re,subprocess,xml.etree.ElementTree as ET
@@ -155,7 +174,7 @@ def find(label,tries=6):
         for n in page:
             if (n.get('text') or '').strip().removesuffix('→').strip()==label:
                 return n
-        adb('shell','input','swipe','500','1500','500','750','350')
+        adb('shell','input','swipe','425','1340','425','700','350')
         time.sleep(.6)
     raise AssertionError("Missing UI control: "+label)
 find('TestProvider')

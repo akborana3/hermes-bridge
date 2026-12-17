@@ -14,6 +14,7 @@ object ModelFetcher {
     data class Result(val models:List<String>,val error:String?)
 
     private val client:OkHttpClient = OkHttpClient.Builder()
+        .followRedirects(false)
         .connectTimeout(15,TimeUnit.SECONDS)
         .readTimeout(30,TimeUnit.SECONDS)
         .callTimeout(60,TimeUnit.SECONDS)
@@ -23,10 +24,8 @@ object ModelFetcher {
     fun fetchModels(baseUrl:String,apiKey: String):List<String> = fetch(baseUrl,apiKey).models
 
     fun fetch(baseUrl:String,apiKey: String):Result {
-        val base=baseUrl.trim().trimEnd('/')
-        if(base.isEmpty()) return Result(emptyList(),"No base URL set")
-        if(!base.startsWith("http://") && !base.startsWith("https://"))
-            return Result(emptyList(),"Base URL must start with https://")
+        val base=PrivacyRules.providerBase(baseUrl)
+            ?: return Result(emptyList(),"Check the HTTPS provider URL in Settings.")
         return try {
             val req=Request.Builder()
                 .url("$base/models")
@@ -34,18 +33,17 @@ object ModelFetcher {
                 .header("Accept","application/json")
                 .get().build()
             client.newCall(req).execute().use { resp ->
-                val body=resp.body?.string() ?: ""
                 if(!resp.isSuccessful) {
                     val hint=when(resp.code) {
                         401,403 -> " — check the API key"
                         404 -> " — /models not found at this base URL"
                         else -> ""
                     }
-                    Result(emptyList(),"HTTP ${resp.code}$hint ${snippet(body)}".trim())
-                } else parseModels(body)
+                    Result(emptyList(),"HTTP ${resp.code}$hint")
+                } else parseModels(resp.boundedJson())
             }
         } catch(e:Exception) {
-            Result(emptyList(),e.message ?: e.javaClass.simpleName)
+            Result(emptyList(),"Could not load models. Check the provider URL and network.")
         }
     }
 
@@ -72,9 +70,8 @@ object ModelFetcher {
             if(ids.isEmpty()) Result(emptyList(),"Provider returned no models")
             else Result(ids.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER),null)
         } catch(e:Exception) {
-            Result(emptyList(),"Bad response: ${e.message ?: "invalid JSON"}")
+            Result(emptyList(),"Invalid model list")
         }
     }
 
-    private fun snippet(s:String):String = s.replace('\n',' ').trim().take(140)
 }

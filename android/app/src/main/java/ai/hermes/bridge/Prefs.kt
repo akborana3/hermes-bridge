@@ -19,14 +19,18 @@ object Prefs {
         check(prefs(ctx).edit().putString("device_token", token).commit()) { "Unable to persist device token" }
         return token
     }
-    /**
-     * Whether incoming Hermes replies are spoken aloud. New installs default
-     * to TRUE so replies speak out of the box; getBoolean still returns a
-     * saved value verbatim, so users who explicitly disabled it stay muted.
-     * Note: this flag only mutes AUDIO — captions/orb are always driven.
-     */
-    fun speakReplies(ctx: Context): Boolean = prefs(ctx).getBoolean("speak_replies", false)
-    fun setSpeakReplies(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("speak_replies", v).apply()
+    fun speakReplies(ctx:Context)=prefs(ctx).getBoolean("speak_replies",false)
+    fun setSpeakReplies(ctx:Context,v:Boolean) {
+        prefs(ctx).edit().putBoolean("speak_replies",v).apply()
+        if(!v) SpeechOutput.stop()
+    }
+
+    // Separate consent on new installs and upgrades, independent of the read-aloud toggle.
+    fun onlineVoice(ctx:Context)=prefs(ctx).getBoolean("online_voice_opt_in",false)
+    fun setOnlineVoice(ctx:Context,v:Boolean) {
+        prefs(ctx).edit().putBoolean("online_voice_opt_in",v).apply()
+        if(!v) SpeechOutput.stop()
+    }
 
     /** Selected TTS voice id. Defaults to ElevenLabs "af_heart". */
     fun voice(ctx: Context): String = prefs(ctx).getString("voice_id", VoiceEngine.DEFAULT_VOICE) ?: VoiceEngine.DEFAULT_VOICE

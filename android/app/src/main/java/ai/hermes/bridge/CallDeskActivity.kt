@@ -32,7 +32,7 @@ class CallDeskActivity : ComponentActivity() {
             HermesTheme {
                 var voice by remember { mutableStateOf(false) }
                 Surface(Modifier.fillMaxSize(),color=C.bg) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+                    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
                         verticalArrangement=Arrangement.spacedBy(14.dp)) {
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Text("Phone calls",Modifier.weight(1f),style=T.display,color=C.ink)
@@ -75,7 +75,7 @@ class CallDeskActivity : ComponentActivity() {
             if(app) help("Hermes checks the chat title and taps a visible voice call button once. The app may ask you to confirm.")
             if(!direct) help("Switch to Direct on the home screen to use local commands.")
             if(app && !BridgeAccessibilityService.isConnected()) {
-                TextButton(onClick={startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}) { Text("Enable Accessibility") }
+                TextButton(onClick={PrivateAccess.SCREEN.explain(this@CallDeskActivity)}) { Text("Enable Accessibility") }
             }
             Button(enabled=armed==null && direct && target.isNotBlank(),onClick={
                 val name=target.trim()
@@ -100,7 +100,7 @@ class CallDeskActivity : ComponentActivity() {
                 }.getOrElse { "Use your phone’s call screen." }
             }) { Text("Answer ringing phone") }
             help("For app calls, allow notification access and select the app in Studio → App access. Answer appears only for a supported incoming call notification.")
-            if(!NotificationCatcher.isConnected()) TextButton(onClick={startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}) { Text("Notification access") }
+            if(!NotificationCatcher.isConnected()) TextButton(onClick={PrivateAccess.ALERTS.explain(this@CallDeskActivity)}) { Text("Notification access") }
             var incoming by remember { mutableStateOf(emptyMap<String,()->Boolean>()) }
             LaunchedEffect(Unit) {
                 while(true) {

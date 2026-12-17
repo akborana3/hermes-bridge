@@ -33,8 +33,7 @@ object Integrations {
     }
 
     fun call(ctx: Context, p: JSONObject): JSONObject {
-        val base = Prefs.serverUrl(ctx).orEmpty().trim().trimEnd('/').removeSuffix("/phone").replaceFirst("wss://","https://")
-        require(base.startsWith("https://")) { "Set an HTTPS calling relay first" }
+        val base=PrivacyRules.relayBase(Prefs.serverUrl(ctx)) ?: error("Set a secure calling relay first")
         val req = Request.Builder().url("$base/voice/start")
             .header("Authorization", "Bearer " + Prefs.deviceToken(ctx))
             .post(p.toString().toRequestBody("application/json".toMediaType())).build()

@@ -55,7 +55,7 @@ fun HomeScreen(
                 else "Tap to talk or drag to play"
     }
     BoxWithConstraints(Modifier.fillMaxSize()
-        .background(Brush.verticalGradient(listOf(H.bg,H.bg2,H.bg))).imePadding(),
+        .background(Brush.verticalGradient(listOf(H.bg,H.bg2,H.bg))).safeDrawingPadding(),
         contentAlignment=Alignment.TopCenter) {
         val compact=maxHeight<655.dp
         val scroll=maxHeight<525.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale>1.35f

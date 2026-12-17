@@ -23,35 +23,8 @@ import java.util.LinkedHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
-/**
- * Text-to-speech engine. Primary path POSTs text to the ElevenLabs-backed
- * monica.im audio endpoint and plays the returned MP3 through [MediaPlayer].
- *
- * By default a failure on the network path is NOT silently hidden: it is
- * logged, persisted to [Prefs.setLastVoiceError], surfaced to the user, and
- * the speaking state is finished.
- *
- * v11: when BOTH network paths (relay + direct) fail, the platform
- * [TextToSpeech] takes over so audio ALWAYS plays. This is gated by the
- * engine's OWN prefs file "voice_cfg", key "system_fallback" (default TRUE,
- * independent of Prefs.kt which is owned elsewhere). Strict mode still
- * surfaces the failure (subtle note + persisted error + onError) — never
- * silently. API-only users set system_fallback=false to keep strictVoice
- * semantics: surface the error, finish, no system TTS.
- *
- * Callbacks ([onStart], [onDone], [onError]) are optional and let the UI drive
- * the speaking orb / captions. [speaking] is accurate for the lifetime of a
- * request. All audio operations run on the main thread; the network request
- * is asynchronous on OkHttp's dispatcher (IO) threads.
- *
- * v6: the primary network path calls the relay's `POST /tts` endpoint from the
- * same server URL used for the WebSocket, authenticated with the DEVICE_TOKEN.
- * If the relay is unavailable/fails, the request falls back to a direct
- * monica.im call (with the v5.1 retry/backoff logic). Platform TextToSpeech is
- * used only when the user explicitly disables strict mode. `lastStatus()`
- * reports the winning path in its `engine` field (relay/direct/system) and
- * whether the system fallback was used in `fallbackUsed`.
- */
+/** Replies default to silent. Device playback uses Android TTS. Online speech
+ * needs independent consent and only consults a paired host in Relay mode. */
 object VoiceEngine {
     private const val TAG = "VoiceEngine"
 
@@ -87,14 +60,9 @@ object VoiceEngine {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val gen = AtomicLong(0L)
 
-    /**
-     * v11: guards the one-shot mute flag so read+clear+request-creation is
-     * atomic — two concurrent speak() calls can never both consume (or steal)
-     * the same mute request.
-     */
-    private val muteLock = Any()
 
     private val client = OkHttpClient.Builder()
+        .followRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS) // relay may spend ~10s retrying an upstream 429
         .writeTimeout(15, TimeUnit.SECONDS)
@@ -163,25 +131,8 @@ object VoiceEngine {
      * Convert the WebSocket server URL (e.g. wss://host/phone or https://host)
      * into the relay's HTTP base URL for POST /tts. Returns null if unusable.
      */
-    private fun relayTtsUrl(ctx: Context): String? {
-        val raw = Prefs.serverUrl(ctx)?.trim() ?: return null
-        if (raw.isEmpty()) return null
-        val httpBase = when {
-            raw.startsWith("wss://", ignoreCase = true) -> "https://" + raw.substring(6)
-            raw.startsWith("ws://", ignoreCase = true) -> "http://" + raw.substring(5)
-            else -> raw
-        }
-        return try {
-            val u = java.net.URI(httpBase)
-            val authority = u.authority ?: return null
-            val scheme = u.scheme ?: return null
-            if (!scheme.equals("http", true) && !scheme.equals("https", true)) return null
-            "$scheme://$authority$TTS_PATH"
-        } catch (e: Exception) {
-            Log.w(TAG, "bad server URL '$httpBase': ${e.message}")
-            null
-        }
-    }
+    private fun relayTtsUrl(ctx: Context): String? =
+        PrivacyRules.relayBase(Prefs.serverUrl(ctx))?.plus(TTS_PATH)
 
     // --- v11: engine-owned prefs (Prefs.kt/"bridge_prefs" is owned elsewhere) ---
 
@@ -203,57 +154,37 @@ object VoiceEngine {
         catch (_: Exception) {}
     }
 
-    /** Prime the system-TTS fallback and bound the on-disk cache. */
-    fun init() {
-        try { BridgeContextHolder.context?.let { boundCacheDir(it) } } catch (_: Exception) {}
-        mainHandler.post {
-            if (systemTts != null) return@post
-            val c = BridgeContextHolder.context ?: return@post
-            systemTts = TextToSpeech(c) { status ->
-                ttsReady = status == TextToSpeech.SUCCESS
-                if (!ttsReady) return@TextToSpeech
-                mainHandler.post { flushPendingFallback() }
-            }
-        }
-    }
+    /** Initialise the Android speech engine lazily on first audible playback. */
+    fun init() = Unit
 
-    /**
-     * Speak [text]. The selected voice comes from [Prefs.voice]. Long text is
-     * truncated only for synthesis (the UI owns captions). A cached MP3 skips
-     * the network; otherwise the request runs off the main thread and plays on
-     * the main thread.
-     */
     fun speak(
         text: String,
         ctx: Context,
         onStart: (() -> Unit)? = null,
         onDone: (() -> Unit)? = null,
         onError: ((String) -> Unit)? = null,
-        /**
-         * v11: explicit per-call mute, bypassing the shared one-shot flag
-         * entirely (used by PhoneAgent so its reply can never race the relay
-         * reply path over [BridgeRuntime.muteNextSpeak]). null = consume flag.
-         */
         mutedOverride: Boolean? = null
     ) {
-        cancelCurrent(notifyDone = false)
-        val appCtx = ctx.applicationContext
-        // Consume the one-shot mute request set by the inbound reply path
-        // ATOMICALLY together with request creation: read+clear+assign happens
-        // under one lock so concurrent speak() calls cannot double-consume or
-        // steal each other's mute. Synthesis + speaking state still run; only
-        // audible output is muted.
-        val r: Req
-        synchronized(muteLock) {
-            val muted = mutedOverride ?: run {
-                val m = BridgeRuntime.muteNextSpeak
-                BridgeRuntime.muteNextSpeak = false
-                m
-            }
-            r = Req(gen.incrementAndGet(), text, appCtx, onStart, onDone, onError, muted)
-            current = r
+        val appCtx=ctx.applicationContext
+        if (Looper.myLooper()!=Looper.getMainLooper()) {
+            mainHandler.post { speak(text,appCtx,onStart,onDone,onError,mutedOverride) }
+            return
         }
-        onSpeechStart(r) // optimistic: move the orb into "speaking" immediately
+        val route=PrivacyRules.voice(mutedOverride==true,Prefs.onlineVoice(appCtx))
+        if(route==PrivacyRules.Voice.SILENT) {
+            onDone?.invoke()
+            return
+        }
+        cancelCurrent(notifyDone=false)
+        val r=Req(gen.incrementAndGet(),text,appCtx,onStart,onDone,onError)
+        current=r
+        onSpeechStart(r)
+        if(route==PrivacyRules.Voice.DEVICE) {
+            lastError=""
+            lastAttempts=0
+            startSystemFallback(r,primary=true)
+            return
+        }
 
         val voice = Prefs.voice(appCtx)
         lastVoice = voice
@@ -295,13 +226,14 @@ object VoiceEngine {
             return
         }
 
-        doRequest(r, speechText, voice, 1, useRelay = true)
+        doRequest(r,speechText,voice,1,useRelay=AiProviders.getMode(appCtx)==AiProviders.MODE_RELAY && BridgeService.isRunning)
     }
 
     /** Build and enqueue one HTTP attempt (attempt is 1-based). */
-    private fun doRequest(r: Req, speechText: String, voice: String, attempt: Int, useRelay: Boolean = true) {
+    private fun doRequest(r: Req, speechText: String, voice: String, attempt: Int, useRelay: Boolean = false) {
         lastAttempts = attempt
         if (!isCurrent(r)) return
+        if(!Prefs.onlineVoice(r.ctx)) { mainHandler.post { finishQuietly(r) }; return }
         val request: Request
         if (useRelay) {
             val url = relayTtsUrl(r.ctx)
@@ -351,7 +283,9 @@ object VoiceEngine {
                 try {
                     code = response.code
                     ctype = response.header("Content-Type") ?: ""
-                    data = response.body?.bytes() ?: ByteArray(0)
+                    val limit=4L*1024*1024
+                    data=response.peekBody(limit+1).bytes()
+                    require(data.size<=limit) { "Audio too large" }
                 } catch (e: Exception) {
                     if (isCurrent(r)) {
                         val reason = "audio read failed: ${e.message ?: "unknown"}"
@@ -366,7 +300,6 @@ object VoiceEngine {
                 lastHttpCode = code
                 lastContentType = ctype
                 lastByteCount = data.size
-                val preview = bodyPreview(data)
                 Log.i(TAG, "response id=${r.id} attempt=$attempt via=$via code=$code contentType=$ctype bytes=${data.size}")
 
                 if (useRelay) {
@@ -375,19 +308,18 @@ object VoiceEngine {
                     val relayOk = code in 200..299 && !isRateLimited(code, ctype, data) &&
                         ctype.contains("audio", ignoreCase = true) && data.isNotEmpty() && looksLikeMp3(data)
                     if (!relayOk) {
-                        onRelayFailure(r, speechText, voice, "HTTP $code $ctype: $preview", code, ctype, data.size)
+                        onRelayFailure(r, speechText, voice, "HTTP $code", code, ctype, data.size)
                         return
                     }
                 } else {
                     // monica.im rate limiting looks like: HTTP 200 +
                     // Content-Type: application/json + {"code":429,"msg":"rate limit"}.
                     if (isRateLimited(code, ctype, data)) {
-                        handleRateLimit(r, code, ctype, data, preview, attempt, speechText, voice)
+                        handleRateLimit(r, code, ctype, data, attempt, speechText, voice)
                         return
                     }
                     if (code < 200 || code >= 300) {
-                        Log.w(TAG, "HTTP $code body preview=$preview")
-                        onFailure(r, "HTTP $code: $preview", code, ctype, data.size)
+                        onFailure(r, "HTTP $code", code, ctype, data.size)
                         return
                     }
                     if (data.isEmpty()) {
@@ -395,11 +327,11 @@ object VoiceEngine {
                         return
                     }
                     if (!ctype.contains("audio", ignoreCase = true)) {
-                        onFailure(r, "non-audio content-type: '$ctype' preview=$preview", code, ctype, data.size)
+                        onFailure(r, "Unexpected audio content type", code, ctype, data.size)
                         return
                     }
                     if (!looksLikeMp3(data)) {
-                        onFailure(r, "audio payload is not MP3 (bad magic) preview=$preview", code, ctype, data.size)
+                        onFailure(r, "audio payload is not MP3 (bad magic)", code, ctype, data.size)
                         return
                     }
                 }
@@ -508,7 +440,6 @@ object VoiceEngine {
         code: Int,
         ctype: String,
         data: ByteArray,
-        preview: String,
         attempt: Int,
         speechText: String,
         voice: String
@@ -525,7 +456,7 @@ object VoiceEngine {
             Log.w(
                 TAG,
                 "rate limited id=${r.id} attempt=$attempt retry $attempt/$MAX_RETRIES " +
-                    "in ${delayMs}ms preview=$preview"
+                    "in ${delayMs}ms"
             )
             try {
                 Thread.sleep(delayMs)
@@ -535,7 +466,7 @@ object VoiceEngine {
             if (!isCurrent(r)) return
             doRequest(r, speechText, voice, attempt + 1)
         } else {
-            Log.w(TAG, "rate limit retries exhausted id=${r.id} attempts=$attempt preview=$preview")
+            Log.w(TAG, "rate limit retries exhausted id=${r.id} attempts=$attempt")
             onFailure(r, RATE_LIMIT_MESSAGE, code, ctype, data.size)
         }
     }
@@ -604,17 +535,7 @@ object VoiceEngine {
         if (mediaPlayer === mp) mediaPlayer = null
     }
 
-    /**
-     * Central failure handler (relay AND direct both failed, or playback died).
-     * Always logs + persists + notifies via onError.
-     *
-     * v11: when system_fallback is enabled (voice_cfg, default TRUE) audio
-     * ALWAYS plays — the request continues through the platform TextToSpeech
-     * (engine="system", fallbackUsed=true). Strict mode is still honoured in
-     * spirit: the failure is surfaced with a subtle note, never hidden.
-     * With system_fallback=false (API-only users) strictVoice semantics are
-     * preserved verbatim: Toast + finish, no system TTS.
-     */
+    /** System fallback after online speech errors requires strict mode to be off. */
     private fun onFailure(
         r: Req,
         reason: String,
@@ -633,16 +554,7 @@ object VoiceEngine {
         r.onError?.invoke(reason)
         mainHandler.post {
             if (r.finished) return@post
-            if (systemFallbackEnabled(r.ctx)) {
-                // v11: audio must always play. Surface a subtle note (strict
-                // users still see that the premium voice failed), then speak
-                // through the system engine.
-                if (Prefs.strictVoice(r.ctx)) {
-                    try {
-                        Toast.makeText(r.ctx, "Voice service unavailable — using device voice", Toast.LENGTH_SHORT).show()
-                    } catch (e: Exception) { Log.w(TAG, "toast failed: ${e.message}") }
-                }
-                Log.i(TAG, "system_fallback ON -> speaking via system TTS (fallbackUsed=true)")
+            if (!Prefs.strictVoice(r.ctx) && systemFallbackEnabled(r.ctx)) {
                 startSystemFallback(r)
             } else {
                 // API-only: keep strictVoice semantics — surface + finish, no TTS.
@@ -656,27 +568,39 @@ object VoiceEngine {
     }
 
     /** Route a failed request to the platform TTS (v11: gated by voice_cfg system_fallback). */
-    private fun startSystemFallback(r: Req) {
+    private fun startSystemFallback(r: Req,primary:Boolean=false) {
         if (r.finished) return
         pendingFallback = r
         lastEngine = "system-tts"
         currentEngine = "system"
         ttsUsed = true
-        lastFallbackUsed = true
+        lastFallbackUsed = !primary
         lastTs = System.currentTimeMillis()
-        if (systemTts == null) {
-            systemTts = TextToSpeech(r.ctx) { status ->
-                ttsReady = status == TextToSpeech.SUCCESS
-                if (!ttsReady) {
-                    mainHandler.post { finishQuietly(r) }
-                } else {
-                    mainHandler.post { flushPendingFallback() }
+        if (systemTts==null) {
+            try {
+                systemTts=TextToSpeech(r.ctx) { status ->
+                    mainHandler.post {
+                        ttsReady=status==TextToSpeech.SUCCESS
+                        if(ttsReady) flushPendingFallback() else {
+                            systemTts?.shutdown()
+                            systemTts=null
+                            pendingFallback?.let { finishQuietly(it) }
+                            pendingFallback=null
+                        }
+                    }
                 }
+            } catch (_:Exception) {
+                pendingFallback=null
+                finishQuietly(r)
+                return
             }
-        } else if (ttsReady) {
-            flushPendingFallback()
-        }
-        // If init is still in progress, its callback flushes the pending request.
+        } else if(ttsReady) flushPendingFallback()
+        mainHandler.postDelayed({
+            if(pendingFallback===r) {
+                pendingFallback=null
+                finishQuietly(r)
+            }
+        },8000)
     }
 
     private fun flushPendingFallback() {
@@ -766,15 +690,6 @@ object VoiceEngine {
         return false
     }
 
-    /** Short single-line preview of a response body, safe for a logcat line. */
-    private fun bodyPreview(bytes: ByteArray): String {
-        if (bytes.isEmpty()) return ""
-        val n = minOf(bytes.size, 160)
-        return String(bytes, 0, n, Charsets.UTF_8)
-            .replace(Regex("\\s+"), " ")
-            .trim()
-            .take(160)
-    }
 
     // --- v5.1: truncation + LRU cache helpers ---
 

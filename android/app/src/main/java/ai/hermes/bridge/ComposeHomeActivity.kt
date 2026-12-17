@@ -144,10 +144,10 @@ class ComposeHomeActivity : ComponentActivity() {
                 )
             }
         }
-        } catch (t: Throwable) {
-            // Never let the new home kill the app: fall back to the classic screen.
-            ChatRecorder.note(this, "relay", "New home UI failed: ${t.javaClass.simpleName}: ${t.message}")
-            startActivity(Intent(this, MainActivity::class.java))
+        } catch (_: Exception) {
+            // The Personal APK only declares the Compose destinations.
+            J.toast(this,"Home is unavailable. Opening your chats.")
+            startActivity(Intent(this,ComposeChatsActivity::class.java))
             finish()
         }
     }

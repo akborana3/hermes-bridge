@@ -8,7 +8,7 @@ class Preview {
   public static void main(String[] args) throws Exception {
     if (!"true".equals(System.getenv("GITHUB_ACTIONS"))) return;
     BufferedImage input=ImageIO.read(System.in);
-    int w=432,h=w*input.getHeight()/input.getWidth();
+    int w=540,h=w*input.getHeight()/input.getWidth();
     BufferedImage thumb=new BufferedImage(w,h,BufferedImage.TYPE_INT_RGB);
     Graphics2D g=thumb.createGraphics();
     g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);

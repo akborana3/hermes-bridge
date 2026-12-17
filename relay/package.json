@@ -1,11 +1,11 @@
 {
   "name": "hermes-bridge-relay",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "description": "Isolated Hermes phone relays",
   "scripts": {
     "start": "node --env-file=tokens.env server.js",
-    "test": "node --env-file=tokens.env test.js",
+    "test": "node --test test-agent*.js test-scheduler-store.js test-users.js test-voice.js ../skills/hermes-bridge/scripts/check.test.cjs",
     "users": "node users.js",
     "test-agent": "node --test test-agent-intents.js test-agent-scheduler.js test-scheduler-store.js"
   },

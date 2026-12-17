@@ -53,6 +53,8 @@ object PhoneAgent {
     private val main = Handler(Looper.getMainLooper())
     private val dispatcher = CommandDispatcher()
     private val client = OkHttpClient.Builder()
+        .followRedirects(false)
+        .retryOnConnectionFailure(false)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(180, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
@@ -427,9 +429,8 @@ object PhoneAgent {
     }
 
     private fun chatCompletion(baseUrl: String, apiKey: String, model: String, messages: JSONArray, withTools: Boolean, allowScreenshot:Boolean): JSONObject {
-        val endpoint = baseUrl.trimEnd('/')
-        require(endpoint.startsWith("https://")) { "HTTPS provider required" }
-        val url = if (endpoint.endsWith("/chat/completions")) endpoint else "$endpoint/chat/completions"
+        val endpoint=requireNotNull(PrivacyRules.providerBase(baseUrl)) { "Check the HTTPS provider URL in Settings." }
+        val url="$endpoint/chat/completions"
         val body = JSONObject()
             .put("model", model)
             .put("messages", messages)
@@ -451,12 +452,12 @@ object PhoneAgent {
         activeCall = call
         ActionGate.checkpoint()
         return metrics().measure("Model") { call.execute().use { resp ->
-            val txt = resp.body?.string() ?: ""
+
             if (!resp.isSuccessful) {
                 throw HttpFailure(resp.code,resp.header("Retry-After"))
 
             }
-            JSONObject(txt)
+            JSONObject(resp.boundedJson())
         } }
     }
 
@@ -546,20 +547,18 @@ object PhoneAgent {
         main.post {
             try {
                 Prefs.setLastHermesMessage(ctx, text)
-                try { ChatRecorder.reply(ctx, thread, text, local) } catch (e: Exception) { Log.w(TAG, "chat persist failed: ${e.message}") }
+                try { ChatRecorder.reply(ctx, thread, text, local) } catch (e: Exception) { Log.w(TAG, "Chat storage failed") }
                 BridgeRuntime.ttsText = text
 
                 ctx.sendBroadcast(Intent(MainActivity.ACTION_HERMES_MESSAGE)
                     .setPackage(ctx.packageName).putExtra("text", text).putExtra("stored", true))
-                // v11: pass mute explicitly per call — never touch the shared
-                // one-shot flag, so the relay reply path cannot race us over it.
                 try {
                     if (!voiceSession && !local) SpeechOutput.speak(text, muted = !Prefs.speakReplies(ctx))
                 } catch (e: Exception) {
-                    Log.w(TAG, "tts on direct reply failed: ${e.message}")
+                    Log.w(TAG, "Voice playback failed")
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "finish broadcast failed: ${e.message}")
+                Log.w(TAG, "Chat refresh failed")
             }
         }
     }

@@ -127,7 +127,7 @@ object ChatStore {
         Vault.prefs(ctx,"controls").edit().remove("memory:$id").remove("flows:$id").remove("chatOnly:$id").apply()
         if (id == relayId) {
             db(ctx).delete("messages", "thread=?", arrayOf(id))
-            db(ctx).execSQL("UPDATE threads SET last_text='', updated=? WHERE id=?", arrayOf(System.currentTimeMillis(), id))
+            db(ctx).execSQL("UPDATE threads SET last_text='', unread=0, draft='', updated=? WHERE id=?", arrayOf(System.currentTimeMillis(), id))
             return
         }
         db(ctx).delete("messages", "thread=?", arrayOf(id))
@@ -187,7 +187,7 @@ object ChatStore {
         PhoneAgent.clearHistory(thread)
         TaskShelf.erase(ctx,thread)
         db(ctx).delete("messages", "thread=?", arrayOf(thread))
-        db(ctx).execSQL("UPDATE threads SET last_text='', updated=? WHERE id=?", arrayOf(System.currentTimeMillis(), thread))
+        db(ctx).execSQL("UPDATE threads SET last_text='', unread=0, draft='', updated=? WHERE id=?", arrayOf(System.currentTimeMillis(), thread))
     }
 
     fun unreadTotal(ctx: Context): Int {

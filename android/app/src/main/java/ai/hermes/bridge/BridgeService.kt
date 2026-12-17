@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Foreground service holding the outbound WebSocket to the relay.
- * Connects to ws(s)://<host>/phone?token=<DEVICE_TOKEN>, reconnects with
+ * Connects to wss://<host>/phone with bearer authentication, reconnects with
  * backoff (5s..60s), dispatches {id, action, params} commands and replies
  * {id, ok, result|error} per PROTOCOL.md v1.
  */
@@ -80,6 +80,7 @@ class BridgeService : Service() {
     }
 
     private lateinit var client: OkHttpClient
+    private var promoted=false
     private var backoffMs = 5000L
     @Volatile private var shouldRun = false
     @Volatile private var connectionGeneration = 0L
@@ -105,15 +106,24 @@ class BridgeService : Service() {
             if (generation != connectionGeneration || !shouldRun) return
             try { webSocket.cancel() } catch (_: Exception) {}
             Log.w(TAG, "relay connection failed")
-            Prefs.setLastRelayError(this@BridgeService, t.message ?: t.javaClass.simpleName)
+            Prefs.setLastRelayError(this@BridgeService,when(response?.code) {
+                401,403 -> "Check the device token and proxy authorization."
+                else -> "Check host, TLS and network access."
+            })
             updateState("waiting for relay")
             scheduleReconnect()
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
             if (generation != connectionGeneration || !shouldRun) return
-            updateState("waiting for relay")
-            scheduleReconnect()
+            if(code==4410 || code==4401) {
+                shouldRun=false
+                updateState("disconnected")
+                stopSelf()
+            } else {
+                updateState("waiting for relay")
+                scheduleReconnect()
+            }
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(code, reason) }
@@ -171,14 +181,14 @@ class BridgeService : Service() {
                     } finally { busy.set(false); RelayProgress.progress("Waiting for reply…") }
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "bad message: ${e.message}")
+                Log.w(TAG, "Invalid relay message")
             }
         }
 
         private fun onHermesMessage(text: String) {
             val ctx = this@BridgeService
             // Persist first: chat history must not depend on broadcast delivery.
-            try { ChatRecorder.reply(ctx, "relay", text) } catch (e: Exception) { Log.w(TAG, "chat persist failed: ${e.message}") }
+            try { ChatRecorder.reply(ctx, "relay", text) } catch (e: Exception) { Log.w(TAG, "Chat storage failed") }
             Prefs.setLastHermesMessage(ctx, text)
             // Always expose the reply text to the UI so captions/orb render even
             // when audio is muted or the voice engine fails.
@@ -187,18 +197,10 @@ class BridgeService : Service() {
             intent.setPackage(packageName)
             intent.putExtra("text", text).putExtra("stored", true)
             sendBroadcast(intent)
-            // Speak for EVERY reply: this drives the caption/orb speaking state.
-            // speakReplies only mutes audio (one-shot flag), it never suppresses
-            // the speech call itself. Voice failures are logged + persisted, never
-            // thrown, so a bad TTS response cannot break the relay message loop.
-            BridgeRuntime.muteNextSpeak = !Prefs.speakReplies(ctx)
             try {
-                SpeechOutput.speak(text)
+                if (Prefs.speakReplies(ctx)) SpeechOutput.speak(text)
             } catch (e: Exception) {
-                Log.w(TAG, "tts on hermes_message failed: ${e.message}")
-                try {
-                    Prefs.setLastVoiceError(ctx, "reply speak failed: ${e.message ?: "unknown"}")
-                } catch (_: Exception) {}
+                Log.w(TAG,"Voice playback unavailable")
             }
         }
 
@@ -214,7 +216,7 @@ class BridgeService : Service() {
                 JauntyEvents.KIND_STREAM -> JauntyEvents.ACTION_STREAM
                 JauntyEvents.KIND_APPROVAL_REQUEST -> JauntyEvents.ACTION_APPROVAL
                 else -> {
-                    Log.w(TAG, "hermes_event with unknown kind: ${params.optString(JauntyEvents.KEY_KIND)}")
+                    Log.w(TAG, "Unknown relay event")
                     return
                 }
             }
@@ -259,13 +261,8 @@ class BridgeService : Service() {
         connectionGeneration++
         webSocket?.cancel()
         updateState("waiting for relay")
-        // Normalize the base: accept full endpoint URLs (…/phone), bare hosts,
-        // https:// pasted instead of wss://, and stray whitespace. The final
-        // Credentials are sent in the Authorization header.
-        val raw = url.trim().removeSuffix("/")
-        val base = Regex("^https?://").replace(raw, "wss://").replace(Regex("/phone$"), "")
         try {
-            require(base.startsWith("wss://"))
+            val base=requireNotNull(PrivacyRules.relayBase(url)).replaceFirst("https://","wss://")
             val request = Request.Builder().url("$base/phone").header("Authorization","Bearer $token").build()
             webSocket = client.newWebSocket(request, WsListener(connectionGeneration))
         } catch (_: Exception) { updateState("invalid relay URL"); scheduleReconnect() }
@@ -284,6 +281,7 @@ class BridgeService : Service() {
         BridgeContextHolder.init(this)
         SpeechOutput.init()
         client = OkHttpClient.Builder()
+            .followRedirects(false)
             .pingInterval(20, TimeUnit.SECONDS)
             .connectTimeout(15, TimeUnit.SECONDS)
             .build()
@@ -298,10 +296,20 @@ class BridgeService : Service() {
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
                 .setOngoing(true)
                 .build()
-        startForeground(1, notif)
+        try {
+            startForeground(1,notif)
+            promoted=true
+        } catch (_:RuntimeException) {
+            Prefs.setLastRelayError(this,"Android blocked background sync. Reconnect from Settings.")
+            stopSelf()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if(!promoted || AiProviders.getMode(this)!=AiProviders.MODE_RELAY) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         when (intent?.action) {
             ACTION_DISCONNECT -> {
                 shouldRun = false
@@ -320,6 +328,12 @@ class BridgeService : Service() {
         return START_STICKY
     }
 
+    override fun onTimeout(startId:Int,fgsType:Int) {
+        shouldRun=false
+        connectionGeneration++
+        stopSelf()
+    }
+
     override fun onDestroy() {
         shouldRun = false
         commands.shutdownNow()
@@ -327,6 +341,7 @@ class BridgeService : Service() {
         updateState("disconnected")
         handler.removeCallbacksAndMessages(null)
         webSocket?.cancel()
+        webSocket=null
         super.onDestroy()
     }
 

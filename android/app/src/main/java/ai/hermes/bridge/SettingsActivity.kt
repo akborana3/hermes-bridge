@@ -101,7 +101,7 @@ class SettingsActivity : android.app.Activity() {
         }
         tokenRow.addView(tokenText, LinearLayout.LayoutParams(0, -2, 1f))
         tokenRow.addView(J.icon(this, "copy", J.mute) {
-            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("token", token))
+            copySecret("token",token)
             toast("Device token copied")
         }, LinearLayout.LayoutParams(dp(40), dp(40)))
         tokenRow.setOnClickListener {
@@ -184,7 +184,7 @@ class SettingsActivity : android.app.Activity() {
         })
         perms.addView(dividerRow())
         perms.addView(rowItem("SMS & calls", "Send SMS, place calls") {
-            grant(arrayOf(Manifest.permission.SEND_SMS, Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS, Manifest.permission.CALL_PHONE, Manifest.permission.READ_CALL_LOG), 101)
+            grant(arrayOf(Manifest.permission.SEND_SMS, Manifest.permission.READ_SMS, Manifest.permission.CALL_PHONE, Manifest.permission.READ_CALL_LOG), 101)
         })
         perms.addView(dividerRow())
         perms.addView(rowItem("Display over other apps", "Floating activity bubble") {
@@ -197,7 +197,7 @@ class SettingsActivity : android.app.Activity() {
         })
         perms.addView(dividerRow())
         perms.addView(rowItem("Camera, contacts, location", "Tools that need them") {
-            grant(arrayOf(Manifest.permission.CAMERA, Manifest.permission.READ_CONTACTS, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 202)
+            grant(arrayOf(Manifest.permission.CAMERA, Manifest.permission.READ_CONTACTS, Manifest.permission.ACCESS_COARSE_LOCATION), 202)
         })
         perms.addView(dividerRow())
         perms.addView(rowItem("Screen capture", "Agent screenshots (asks each session)") {
@@ -208,12 +208,6 @@ class SettingsActivity : android.app.Activity() {
             perms.addView(dividerRow())
             perms.addView(rowItem("Notifications", "Task alerts") {
                 grant(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 204)
-            })
-        }
-        if (Build.VERSION.SDK_INT >= 30) {
-            perms.addView(dividerRow())
-            perms.addView(rowItem("All files access", "File tools") {
-                startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
             })
         }
 

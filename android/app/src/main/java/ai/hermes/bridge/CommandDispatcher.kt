@@ -105,7 +105,6 @@ class CommandDispatcher {
         for (p in arrayOf(
             android.Manifest.permission.SEND_SMS,
             android.Manifest.permission.READ_SMS,
-            android.Manifest.permission.RECEIVE_SMS,
             android.Manifest.permission.CALL_PHONE,
             android.Manifest.permission.READ_CALL_LOG
         )) {

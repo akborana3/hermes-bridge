@@ -423,6 +423,12 @@ object BridgeUi {
         }
     }
     fun note(c:Context,message:String) { Toast.makeText(c,message,Toast.LENGTH_SHORT).show() }
-    fun connect(c:Context) { c.startForegroundService(android.content.Intent(c,BridgeService::class.java).setAction(BridgeService.ACTION_CONNECT)) }
+    fun connect(c:Context) {
+        try {
+            c.startForegroundService(android.content.Intent(c,BridgeService::class.java).setAction(BridgeService.ACTION_CONNECT))
+        } catch (_:RuntimeException) {
+            note(c,"Android blocked relay sync. Open Settings and try again.")
+        }
+    }
     fun disconnect(c:Context) { c.stopService(android.content.Intent(c,BridgeService::class.java)) }
 }

@@ -39,7 +39,7 @@ class LiveActivity:ComponentActivity() {
             HermesTheme {
                 LaunchedEffect(Unit) { while(true) { delay(1100); tick++ } }
                 Surface(color=H.bg,modifier=Modifier.fillMaxSize()) {
-                    Column(Modifier.fillMaxSize().imePadding().padding(horizontal=16.dp)) {
+                    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=16.dp)) {
                         Row(Modifier.fillMaxWidth().padding(vertical=14.dp),verticalAlignment=Alignment.CenterVertically) {
                             Text("Live & tasks",Modifier.weight(1f),color=H.ink,style=T.display)
                             TextButton(onClick={finish()}) {Text("Done",color=H.warm)}
@@ -115,7 +115,7 @@ class LiveActivity:ComponentActivity() {
                 active -> control("End live session") { if(PhoneAgent.running) ActionGate.stop();LiveBubble.close();tick++ }
                 !direct() -> hint("Switch to Direct on Home first.")
                 chatOnly -> hint("Turn off Chat only in this chat’s Studio.")
-                !access -> control("Open Accessibility") {startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}
+                !access -> control("Open Accessibility") {PrivateAccess.SCREEN.explain(this@LiveActivity)}
                 else -> control("Start live session",!ActionGate.paused.value) {
                     if(LiveBubble.start(this@LiveActivity,thread)) { tick++;moveTaskToBack(true) }
                     else toast("Could not start. Check Accessibility.")

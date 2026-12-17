@@ -1,8 +1,8 @@
 'use strict';
 const { WebSocket } = require('ws');
 const BASE = 'http://127.0.0.1:3111';
-const AGENT = 'agent-test-token';
-const DEVICE = 'device-test-token';
+const AGENT = 'agent-test-token'.repeat(3);
+const DEVICE = 'device-test-token'.repeat(3);
 
 async function call(path, opts = {}) {
   const res = await fetch(BASE + path, {
@@ -18,7 +18,7 @@ async function call(path, opts = {}) {
   const status0 = await call('/status');
   console.log('status(no phone):', status0.status, status0.body.phone_connected, 'v' + status0.body.version);
 
-  const ws = new WebSocket(`ws://127.0.0.1:3111/phone?token=${DEVICE}`);
+  const ws = new WebSocket(`ws://127.0.0.1:3111/phone`, {headers:{Authorization:'Bearer '+DEVICE}});
   await new Promise((resolve, reject) => { ws.on('open', resolve); ws.on('error', reject); });
   ws.on('message', raw => {
     const m = JSON.parse(raw.toString());

@@ -184,12 +184,7 @@ object SpeechOutput {
     /** True while a request is speaking; drives the orb/UI state. */
     val speaking: Boolean get() = VoiceEngine.speaking
 
-    /**
-     * Speak through the network voice engine (system TTS fallback per
-     * voice_cfg/system_fallback). [muted] optionally forces audio off for THIS
-     * call without touching the shared one-shot mute flag (race-free; used by
-     * PhoneAgent). null = legacy behaviour, consume BridgeRuntime.muteNextSpeak.
-     */
+    /** Muted replies never start a synthesis request. */
     fun speak(text: String, muted: Boolean? = null) {
         val ctx = BridgeContextHolder.context ?: error("app context unavailable")
         VoiceEngine.speak(text, ctx, mutedOverride = muted)

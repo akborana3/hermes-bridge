@@ -93,7 +93,7 @@ assert nodes, "No active preview window"
 assert any('Show my battery status' in el.get("text","") for el in nodes), "Saved chat preview missing"
 print("Android 13 launched the signed preview and retained chat data")
 PY
-# Only capture Home on the brand-new AVD with synthetic fixture data.
+# Only capture the synthetic Home and profile views of this brand-new AVD.
 if [[ "${GITHUB_ACTIONS:-}" == true && "$(adb get-serialno)" == emulator-* ]]; then
   javac -d "$RUNNER_TEMP" ci/Preview.java
   preview() {
@@ -124,6 +124,12 @@ def adb(*args):
 def nodes():
     adb('shell','uiautomator','dump','/sdcard/hermes.xml')
     return list(ET.fromstring(adb('exec-out','cat','/sdcard/hermes.xml')).iter('node'))
+def preview(name):
+    import os
+    if os.getenv("GITHUB_ACTIONS")!="true" or not adb("get-serialno").startswith("emulator-"): return
+    if name not in {"PROFILE","APPEARANCE"}: raise ValueError(name)
+    png=subprocess.check_output(["adb","exec-out","screencap","-p"])
+    subprocess.run(["java","-Djava.awt.headless=true","-cp",os.environ["RUNNER_TEMP"],"Preview",name],input=png,check=True)
 def tap(node):
     a,b,c,d=map(int,re.findall(r'\d+',node.attrib['bounds']))
     adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
@@ -134,9 +140,11 @@ tap(next(n for n in screen if 'open bot profile' in n.get('content-desc','')))
 time.sleep(1)
 profile=nodes()
 assert any(n.get('text')=='Phone tools' for n in profile)
+preview('PROFILE')
 tap(next(n for n in profile if n.get('text')=='Appearance'))
 time.sleep(1)
 assert any(n.get('text')=='Shape' for n in nodes())
+preview('APPEARANCE')
 tap(next(n for n in nodes() if n.get('text')=='Save'))
 time.sleep(1)
 print('Verified bot profile, appearance and save')
@@ -199,8 +207,11 @@ def find(label,tries=6):
         adb('shell','input','swipe','425','1240','425','600','350')
         time.sleep(.6)
     raise AssertionError("Missing UI control: "+label)
-find('TestProvider')
+find('Personal AI')
 print('Retained encrypted provider after version upgrade')
+find('Online voice')
+assert not any('test-only' in n.get('text','') for n in nodes())
+print('Verified online voice settings and hidden credentials')
 find('Check update')
 find('Install update')
 tap(find('Relay',1))
@@ -231,7 +242,13 @@ find('Teach a navigation path',1)
 tap(find('Live',1))
 time.sleep(1)
 find('Control the app in front',1)
-find('Open Accessibility',2)
+tap(find('Open Accessibility',2))
+time.sleep(.7)
+assert any('Hermes can read visible text' in n.get('text','') for n in nodes())
+tap(next(n for n in nodes() if n.get('text','').lower()=='not now'))
+time.sleep(.6)
+find('Control the app in front',1)
+print('Verified special access disclosure and decline path')
 print('Verified Live, task queue retention, Teach, Setup and missing permission handling')
 adb('shell','input','keyevent','4')
 time.sleep(1)

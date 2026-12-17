@@ -41,7 +41,6 @@ class ChatsActivity : android.app.Activity() {
         ChatState.openThread = null
         // After a crash, put the last stack trace on the clipboard once so it can
         // be pasted straight into chat (Android allows this from a foreground app).
-        try { CrashReporter.maybeCopyToClipboard(this) } catch (_: Exception) {}
         rebuild()
     }
 

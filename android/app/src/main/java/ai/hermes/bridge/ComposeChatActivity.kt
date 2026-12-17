@@ -56,6 +56,18 @@ class ComposeChatActivity : ComponentActivity() {
         reload()
         setContent {
             HermesTheme {
+                var confirmClear by remember { mutableStateOf(false) }
+                if(confirmClear) androidx.compose.material3.AlertDialog(
+                    onDismissRequest={confirmClear=false},
+                    title={androidx.compose.material3.Text("Clear this chat?")},
+                    text={androidx.compose.material3.Text("Messages and pending tasks in this chat will be removed from this phone. Provider settings and other chats will stay.")},
+                    confirmButton={androidx.compose.material3.TextButton(onClick={
+                        confirmClear=false
+                        if(PhoneAgent.running || RelayProgress.pending) J.toast(this,"Finish or stop the current task first.")
+                        else { ActionGate.endSession(threadId); ChatStore.clear(this,threadId); reload() }
+                    }) { androidx.compose.material3.Text("Clear") }},
+                    dismissButton={androidx.compose.material3.TextButton(onClick={confirmClear=false}) { androidx.compose.material3.Text("Cancel") }}
+                )
                 if (showRename) {
                     var name by remember { mutableStateOf((ChatStore.thread(this, threadId)?.title) ?: "") }
                     androidx.compose.material3.AlertDialog(
@@ -111,7 +123,7 @@ class ComposeChatActivity : ComponentActivity() {
                     onBack = { finish() },
                     onOpenProfile = { startActivity(Intent(this, ComposeBotProfileActivity::class.java).putExtra("thread", threadId)) },
                     onRename = { showRename = true },
-                    onClear = { if (PhoneAgent.running) ActionGate.stop(); ChatStore.clear(this, threadId); reload() },
+                    onClear = { confirmClear=true },
                     onToggleVoice = {
                         Prefs.setSpeakReplies(this, !Prefs.speakReplies(this)); updateHeader()
                     },

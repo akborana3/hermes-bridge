@@ -11,7 +11,7 @@ typealias TokenStr = String
 
 /**
  * v11 shared provider/model config. SharedPreferences file "ai_config":
- *   mode               "relay" (default) | "direct"
+ *   mode               "relay" | "direct" (default)
  *   providers          JSON array [{id,name,baseUrl,apiKey,authType,refreshToken,tokenExpiry,clientId}]
  *   active_provider_id String
  *   active_model       String
@@ -115,8 +115,11 @@ object AiProviders {
     }
 
     fun delete(ctx:Context,id:String) {
+        val settings=Vault.prefs(ctx,"controls")
+        if(settings.getString("fallback",null)==id) settings.edit().remove("fallback").remove("fallbackModel").apply()
+        ActionGate.endSession()
         save(ctx,load(ctx).filter { it.id!=id })
-        if(getActiveId(ctx)==id) setActiveId(ctx,load(ctx).firstOrNull()?.id ?: "")
+        if(getActiveId(ctx)==id) prefs(ctx).edit().remove(KEY_ACTIVE_PROVIDER_ID).remove(KEY_ACTIVE_MODEL).apply()
     }
 
     fun get(ctx:Context,id:String):Provider? = load(ctx).firstOrNull { it.id==id }

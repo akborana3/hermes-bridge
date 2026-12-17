@@ -5,17 +5,17 @@ plugins {
 
 android {
     namespace = "ai.hermes.bridge"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "ai.hermes.bridge"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 36
         val serial = (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1)
         val attempt = (System.getenv("GITHUB_RUN_ATTEMPT")?.toInt() ?: 1)
         require(attempt in 1..99)
         versionCode = 10000 + serial * 100 + attempt
-        versionName = "9.2.$serial.$attempt"
+        versionName = "9.3.$serial.$attempt"
         if (project.hasProperty("preview")) {
             applicationId = "ai.hermes.bridge.personal"
             manifestPlaceholders["appTitle"] = "Hermes Personal"

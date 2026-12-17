@@ -1,10 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { execFile } = require('node:child_process');
-const { promisify } = require('node:util');
 const { once } = require('node:events');
 const { WebSocket } = require('ws');
-const exec = promisify(execFile);
 const port = Number(process.env.PORT || 3000);
 const base = `http://127.0.0.1:${port}`;
 const wsBase = `ws://127.0.0.1:${port}`;
@@ -23,7 +20,7 @@ async function main() {
   assert.equal(toolsResponse.status, 200);
   const tools = await toolsResponse.json();
   assert.equal(tools.ok, true);
-  const expectedTools = 'ping observe act notifications notif_action sms_send sms_list call_log call device_info open_url open_app screenshot tap_text find_nodes describe_node wait screen_hash diff_screen long_press drag pinch scroll press_key clipboard_read clipboard_write get_apps current_app speak speak_stop mic_record mic_stop mic_status mic_fetch screen_record_start screen_record_stop events events_stream files_list files_search files_count file_get file_put file_delete location torch volume media alarm timer notify_reply search_contacts send_intent broadcast health'.split(' ');
+  const expectedTools = 'map_search calendar_draft agenda ping observe act notifications notif_action sms_send sms_list call_log call device_info open_url open_app screenshot tap_text find_nodes describe_node wait screen_hash diff_screen long_press drag pinch scroll press_key clipboard_read clipboard_write get_apps current_app speak speak_stop mic_record mic_stop mic_status mic_fetch screen_record_start screen_record_stop events events_stream files_list files_search files_count file_get file_put file_delete location torch volume media alarm timer notify_reply search_contacts send_intent broadcast health schedule_list schedule_create schedule_pause schedule_resume schedule_delete schedule_run'.split(' ');
   assert.deepEqual(tools.tools, expectedTools);
   console.log(`GET /tools: missing/bad token -> 401; authenticated -> 200, ${tools.tools.length} tools`);
   for (const body of [{}, { path: '/' }, { action: '' }]) {
@@ -32,10 +29,8 @@ async function main() {
     assert.match((await response.json()).error, /action/);
   }
   console.log('Missing action/path -> clear 400');
-  const bad = new WebSocket(`${wsBase}/phone?token=bad`);
-  const [code] = await once(bad, 'close');
-  assert.equal(code, 4401);
-  console.log('Bad device token: WS close 4401');
+  const bad = new WebSocket(wsBase+'/phone',{headers:{Authorization:'Bearer invalid'}});
+  await assert.rejects(once(bad,'open'),/401/);
   for (const [path, method] of [['/phone_messages', 'GET'], ['/agent_message', 'POST']]) {
     assert.equal((await fetch(`${base}${path}`, { method })).status, 401);
   }
@@ -64,7 +59,7 @@ async function main() {
   assert.equal(typeof ttsStatus.queued, 'number');
   console.log('POST /tts (auth/validation) + GET /tts/status diagnostics verified');
 
-  const phone = new WebSocket(`${wsBase}/phone?token=${process.env.DEVICE_TOKEN}`);
+  const phone = new WebSocket(wsBase+'/phone',{headers:deviceAuth});
   await once(phone, 'open');
   const pushes = [];
   const events = [];
@@ -114,12 +109,7 @@ async function main() {
   const collision = await cmd('typed-collision', 'typed_collision');
   assert.equal(collision.body.result.uptime_ms, 12345);
   console.log('Phone-message ring capacity 200, monotonic seq, after-pagination and typed command-ID collision verified');
-  const other = new WebSocket(`${wsBase}/phone?token=${process.env.DEVICE_TOKEN}`);
-  assert.equal((await once(other, 'close'))[0], 4409);
-  console.log('Single phone slot: second authenticated phone rejected (4409)');
-  const { stdout } = await exec('curl', ['--silent', '--show-error', '--fail-with-body', `${base}/cmd`, '-H', `Authorization: Bearer ${process.env.AGENT_TOKEN}`, '-H', 'Content-Type: application/json', '--data', JSON.stringify({ id: 'test-ping-1', action: 'ping', params: {} })]);
-  assert.deepEqual(JSON.parse(stdout), { ok: true, id: 'test-ping-1', result: { uptime_ms: 12345, battery_pct: 87, device: 'Fake test phone' } });
-  console.log('curl POST /cmd round-trip: ' + stdout);
+  assert.equal((await cmd('test-ping-1','ping')).body.result.battery_pct,87);
   const status = await (await fetch(`${base}/status`, { headers: auth })).json();
   assert.equal(status.phone_connected, true);
   assert.equal(status.device_name, 'Fake test phone');

@@ -14,13 +14,6 @@ object BridgeRuntime {
     @Volatile var listening = false
     /** Latest reply text for the UI to render as a caption while speaking. */
     @Volatile var ttsText = ""
-    /**
-     * One-shot: mute AUDIO for the next SpeechOutput.speak() call while still
-     * running synthesis (so captions/orb advance). Set by the inbound reply
-     * path from !Prefs.speakReplies; consumed and cleared by VoiceEngine at
-     * speak time, so other callers (Settings "Test voice") stay audible.
-     */
-    @Volatile var muteNextSpeak = false
 }
 
 object ExtendedTools {
@@ -98,13 +91,8 @@ object ExtendedTools {
                 return JSONObject().put("hash",hash).put("changed",hash != old).put("previous_hash",old)
             }
             "crash_log" -> {
-                val prefs = ctx.getSharedPreferences("hermes_crash_reporter", Context.MODE_PRIVATE)
-                val text = prefs.getString("last_crash", "") ?: ""
-                val ts = prefs.getLong("last_crash_ts", 0L)
-                val file = java.io.File(ctx.filesDir, "last_crash.txt")
-                val fromFile = if (file.exists()) file.readText() else ""
-                return JSONObject().put("text", text.ifBlank { fromFile }).put("ts", ts)
-                    .put("has_crash", text.isNotBlank() || fromFile.isNotBlank())
+                val (text,ts)=CrashReporter.lastReport(ctx)
+                return JSONObject().put("text",text).put("ts",ts).put("has_crash",text.isNotBlank())
             }
             "current_app" -> return BridgeAccessibilityService.observe().let { JSONObject().put("app",it.optString("app")).put("activity",it.optString("activity")) }
             "read_widgets" -> return BridgeAccessibilityService.observe()
@@ -174,10 +162,7 @@ object ExtendedTools {
                 val method = if (action == "schedule_list") "GET" else "POST"
                 val req = if (action == "schedule_list") JSONObject() else JSONObject().put("action", action).put("params", p)
                 val path = if (action == "schedule_list") "/schedules" else "/schedule_tool"
-                val base = (Prefs.serverUrl(ctx) ?: error("Relay URL is not set")).trim().removeSuffix("/")
-                    .replace(Regex("^wss://"), "https://").replace(Regex("^ws://"), "http://")
-                    .replace(Regex("/phone$"), "")
-                require(base.startsWith("https://"))
+                val base=PrivacyRules.relayBase(Prefs.serverUrl(ctx)) ?: error("Set a secure relay URL first")
                 val token = Prefs.deviceToken(ctx)
                 val conn = (java.net.URL(base + path).openConnection() as java.net.HttpURLConnection).apply {
                     instanceFollowRedirects = false; requestMethod = method; connectTimeout = 8000; readTimeout = 15000
@@ -188,7 +173,7 @@ object ExtendedTools {
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
                 val result = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
-                if (code !in 200..299) error("Schedule API HTTP $code: $result")
+                if (code !in 200..299) error("Schedule API HTTP $code")
                 return JSONObject(result)
             }
             else -> error("unknown action: $action")

@@ -23,14 +23,20 @@ const HEAVY_ACTIONS = new Set([
 const { WebSocketServer, WebSocket } = require('ws');
 const { ScheduleStore } = require('./schedule-store');
 
-const VERSION = '2.0.0';
+process.umask(0o077);
+const VERSION = '2.1.0';
 const voice = require('./voice').voice(process.env);
 const SCHEDULE_FILE = process.env.SCHEDULE_FILE || path.join(__dirname, 'schedules.json');
 const schedules = new ScheduleStore(SCHEDULE_FILE);
 let scheduleRunner = null;
 const { AGENT_TOKEN, DEVICE_TOKEN } = process.env;
-if (!AGENT_TOKEN || !DEVICE_TOKEN) throw new Error('AGENT_TOKEN and DEVICE_TOKEN are required');
+if (AGENT_TOKEN === DEVICE_TOKEN ||
+    ![AGENT_TOKEN,DEVICE_TOKEN].every(v => typeof v==='string' && /^[!-~]{32,256}$/.test(v))) {
+  throw Error('Use two separate random agent and device tokens (32–256 printable characters, no spaces).');
+}
 const PORT = Number(process.env.PORT || 3000);
+const BIND_HOST = process.env.BIND_HOST || '127.0.0.1';
+if (!Number.isInteger(PORT) || PORT<1 || PORT>65535) throw Error('Invalid relay port');
 let phone = null;
 let deviceName = null;
 let lastSeen = null;
@@ -52,7 +58,9 @@ let historyFileLines = 0;
 
 function rewriteHistory() {
   try {
-    fs.writeFileSync(HISTORY_FILE, history.map(e => JSON.stringify(e)).join('\n') + (history.length ? '\n' : ''));
+    const temp=HISTORY_FILE+'.tmp';
+    fs.writeFileSync(temp, history.map(e => JSON.stringify(e)).join('\n') + (history.length ? '\n' : ''), {mode:0o600});
+    fs.renameSync(temp,HISTORY_FILE);
     historyFileLines = history.length;
   } catch (err) {
     console.warn(`${new Date().toISOString()} history rewrite failed: ${err.message}`);
@@ -71,6 +79,7 @@ function appendHistory(entry) {
   }
 }
 try {
+  fs.chmodSync(HISTORY_FILE,0o600);
   const lines = fs.readFileSync(HISTORY_FILE, 'utf8').split('\n').filter(l => l.trim());
   for (const line of lines.slice(-HISTORY_CAP)) {
     try {
@@ -273,7 +282,12 @@ async function readJsonBody(req, res, limit = 1024 * 1024) {
     return null;
   }
   try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    const result=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (!result || typeof result!=='object' || Array.isArray(result)) {
+      json(res,400,{ok:false,error:'Expected a JSON object'});
+      return null;
+    }
+    return result;
   } catch (_) {
     json(res, 400, { ok: false, error: 'Invalid JSON' });
     return null;
@@ -307,8 +321,18 @@ function finish(id, status, data) {
   clearTimeout(entry.timer);
   json(entry.res, status, data);
 }
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost');
+const server = http.createServer((req, res) => {
+  route(req,res).catch(() => {
+    if (!res.headersSent) json(res,500,{ok:false,error:'Relay request failed'});
+    else res.destroy();
+  });
+});
+server.requestTimeout=60_000;
+server.headersTimeout=15_000;
+async function route(req,res) {
+  let url;
+  try { url=new URL(req.url,'http://localhost'); }
+  catch { return json(res,400,{ok:false,error:'Invalid request path'}); }
   const isTtsEndpoint = url.pathname === '/tts' || url.pathname === '/tts/status';
   const agentAuth = equal(req.headers.authorization, `Bearer ${AGENT_TOKEN}`);
   // v6: the phone calls /tts with its DEVICE_TOKEN; existing endpoints stay agent-only.
@@ -573,7 +597,7 @@ const server = http.createServer(async (req, res) => {
     return json(res, 400, { ok: false, error: 'Expected {action, params} or {path, params}; id is optional' });
   }
   if (url.pathname === '/agent_message') {
-    if (typeof body.text !== 'string' || !body.text.trim()) {
+    if (typeof body.text !== 'string' || !body.text.trim() || body.text.length>65536) {
       return json(res, 400, { ok: false, error: 'Missing or invalid text' });
     }
     if (!phone || phone.readyState !== WebSocket.OPEN) {
@@ -603,6 +627,7 @@ const server = http.createServer(async (req, res) => {
     return json(res, 503, { id, ok: false, error: 'Phone not connected' });
   }
   if (pending.has(id)) return json(res, 409, { id, ok: false, error: 'Command id already pending' });
+  if (pending.size>=32) return json(res,429,{ok:false,error:'Too many pending commands'});
   const socket = phone;
   const requested = Number(body.timeout_ms);
   const timeoutMs = Number.isFinite(requested)
@@ -617,7 +642,14 @@ const server = http.createServer(async (req, res) => {
   socket.send(JSON.stringify({ id, action, params: body.params ?? {}, timeout_ms: timeoutMs }), (err) => {
     if (err && pending.get(id)?.res === res) finish(id, 502, { id, ok: false, error: 'Phone send failed' });
   });
-});
+}
+
+function disconnect(ws,reason) {
+  if(phone===ws) phone=null;
+  for (const [id, entry] of pending) {
+    if(entry.socket===ws) finish(id,502,{id,ok:false,error:reason});
+  }
+}
 server.on('upgrade', (req, socket, head) => {
   let url;
   try { url = new URL(req.url, 'http://localhost'); } catch { socket.destroy(); return; }
@@ -625,30 +657,36 @@ server.on('upgrade', (req, socket, head) => {
     socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
     return;
   }
-  // Complete the WS handshake so clients receive the protocol's explicit 4401 code.
+  // Keep credentials out of proxy access logs and reject before allocating a socket.
+  if (url.search || !equal(req.headers.authorization, `Bearer ${DEVICE_TOKEN}`)) {
+    socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+    return;
+  }
   wss.handleUpgrade(req, socket, head, (ws) => {
-    if (!equal(req.headers.authorization, `Bearer ${DEVICE_TOKEN}`) && !equal(url.searchParams.get('token'), DEVICE_TOKEN)) { ws.close(4401, 'Unauthorized'); return; }
     // Replace a stale/duplicate phone socket instead of refusing: a client that
     // lost track of an earlier socket must be able to take over on reconnect.
-    if (phone && phone.readyState === WebSocket.OPEN) {
+    if (phone) {
       const old = phone;
-      phone = null;
+      disconnect(old,'Phone reconnected. Verify the last action before retrying.');
       try { old.close(4410, 'Replaced by a newer connection'); } catch (_) { try { old.terminate(); } catch (_) {} }
     }
     phone = ws;
     deviceName = null;
     lastSeen = new Date().toISOString();
     ws.alive = true;
-    ws.on('pong', () => { ws.alive = true; lastSeen = new Date().toISOString(); });
+    ws.on('pong', () => { if (phone!==ws) return; ws.alive = true; lastSeen = new Date().toISOString(); });
     ws.on('error', () => ws.terminate());
     ws.on('message', (raw, isBinary) => {
+      if (phone!==ws) return;
       lastSeen = new Date().toISOString();
       if (isBinary) return;
       let msg;
       try { msg = JSON.parse(raw.toString()); } catch { return; }
       if (!msg || typeof msg !== 'object') return;
       if (msg.type === 'phone_message') {
-        if (typeof msg.id !== 'string' || typeof msg.text !== 'string' || msg.ts == null) return;
+        if (typeof msg.id !== 'string' || !msg.id || msg.id.length>256 ||
+            typeof msg.text !== 'string' || msg.text.length>65536 ||
+            !(Number.isFinite(msg.ts) || (typeof msg.ts==='string' && msg.ts.length<=64))) return;
         phoneMessages.push({ seq: ++latestSeq, id: msg.id, text: msg.text, ts: msg.ts });
         if (phoneMessages.length > 200) phoneMessages.shift();
         appendHistory({ role: 'phone', id: msg.id, text: msg.text, ts: msg.ts });
@@ -673,13 +711,7 @@ server.on('upgrade', (req, socket, head) => {
         finish(msg.id, 200, { id: msg.id, ok: false, error: typeof msg.error === 'string' ? msg.error : 'Phone command failed' });
       }
     });
-    ws.on('close', () => {
-      if (phone !== ws) return;
-      phone = null;
-      for (const [id, entry] of pending) {
-        if (entry.socket === ws) finish(id, 502, { id, ok: false, error: 'Phone disconnected' });
-      }
-    });
+    ws.on('close', () => disconnect(ws,'Phone disconnected'));
   });
 });
 // Durable scheduler tick. It submits due jobs to the phone as ordinary agent messages.
@@ -710,4 +742,4 @@ function shutdown() {
 }
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
-server.listen(PORT, process.env.BIND_HOST || '0.0.0.0', () => console.log(`${new Date().toISOString()} Hermes bridge listening on ${PORT}`));
+server.listen(PORT, BIND_HOST, () => console.log(`${new Date().toISOString()} Hermes bridge listening on ${PORT}`));

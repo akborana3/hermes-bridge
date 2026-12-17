@@ -71,7 +71,7 @@ internal class SpeakerSession(private val host:Activity) {
         if(voice.setLanguage(locale)<0) { status="Install this voice in Android speech settings."; return }
         provider=AiProviders.getActive(host)
         model=AiProviders.getActiveModel(host)
-        if(provider?.baseUrl?.startsWith("https://")!=true || model.isBlank()) {
+        if(PrivacyRules.providerBase(provider?.baseUrl.orEmpty())==null || model.isBlank()) {
             status="Select a compatible HTTPS provider and model."
             return
         }
@@ -155,7 +155,7 @@ internal class SpeakerSession(private val host:Activity) {
         status="Thinking · turn "+turns+" of 10"
         last=input
         try {
-            val base=route.baseUrl.trimEnd('/')
+            val base=requireNotNull(PrivacyRules.providerBase(route.baseUrl))
             val url=if(base.endsWith("/chat/completions")) base else base+"/chat/completions"
             val body=JSONObject().put("model",model).put("messages",history)
                 .toString().toRequestBody("application/json".toMediaType())
@@ -167,7 +167,7 @@ internal class SpeakerSession(private val host:Activity) {
                 val answer=runCatching {
                     call.execute().use { response ->
                         check(response.isSuccessful)
-                        val msg=JSONObject(response.body!!.string()).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+                        val msg=JSONObject(response.boundedJson()).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
                         check(!msg.isNull("content"))
                         msg.getString("content").trim().take(380)
                     }

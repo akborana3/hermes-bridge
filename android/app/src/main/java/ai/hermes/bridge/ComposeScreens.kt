@@ -127,15 +127,26 @@ class ComposeSettingsActivity : ComponentActivity() {
                         state = settingsState(state.serverUrl)
                     },
                     onAddProvider = { showAdd = true },
-                    onSignIn = { row -> signIn(row.name, false) },
-                    onCopyAuthLink = { row -> signIn(row.name, true) },
+                    onSignIn = { row -> signIn(row.id, false) },
+                    onRemoveProvider = { row ->
+                        android.app.AlertDialog.Builder(this).setTitle("Remove "+row.name+"?")
+                            .setMessage("This removes the saved credential from this phone. Chats stay here. Revoke the key separately at your provider.")
+                            .setNegativeButton("Cancel",null)
+                            .setPositiveButton("Remove") { _,_ ->
+                                if(PhoneAgent.running) J.toast(this,"Stop the current task first.")
+                                else {
+                                    AiProviders.delete(this,row.id)
+                                    state=settingsState(state.serverUrl)
+                                }
+                            }.show()
+                    },
+                    onCopyAuthLink = { row -> signIn(row.id, true) },
                     onPickModel = { showModels = true; loadModels() },
                     onToggleSpeakReplies = { Prefs.setSpeakReplies(this, it); state = settingsState(state.serverUrl) },
                     onToggleStrictVoice = { Prefs.setStrictVoice(this, it); state = settingsState(state.serverUrl) },
                     onRequestPermission = { label -> openPermission(label) },
                     onCopyToken = {
-                        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                            .setPrimaryClip(android.content.ClipData.newPlainText("token", Prefs.deviceToken(this)))
+                        copySecret("Hermes device token",Prefs.deviceToken(this))
                         J.toast(this, "Device token copied")
                     },
                     onOpenBotProfile = { startActivity(Intent(this, ComposeBotProfileActivity::class.java).putExtra("thread", "relay")) },
@@ -161,26 +172,32 @@ class ComposeSettingsActivity : ComponentActivity() {
     override fun onResume() { super.onResume(); state = settingsState(state.serverUrl); handler.post(tick) }
     override fun onPause() { handler.removeCallbacks(tick); super.onPause() }
 
+    override fun onDestroy() {
+        io.shutdownNow()
+        super.onDestroy()
+    }
+
     private fun saveProvider(name: String, url: String, key: String, client: String) {
         val p = preset ?: return
-        if (!url.ifBlank { p.baseUrl }.trim().startsWith("https://")) { J.toast(this,"HTTPS URL required"); return }
+        val base=PrivacyRules.providerBase(url.ifBlank { p.baseUrl })
+        if(base==null) { J.toast(this,"Use an HTTPS base URL without credentials, query or fragment."); return }
+        if(AiProviders.isOAuth(p.authType) && base!=p.baseUrl) { J.toast(this,"Use the original sign-in endpoint."); return }
         AiProviders.add(this, AiProviders.Provider(
-            "","${name.ifBlank { p.label }}", url.ifBlank { p.baseUrl }, key,
+            "","${name.ifBlank { p.label }}", base, key.trim(),
             p.authType, "", 0L, client,
         ))
         preset = null
         state = settingsState(state.serverUrl)
     }
 
-    private fun signIn(name: String, copyLink: Boolean) {
-        val p = AiProviders.load(this).firstOrNull { it.name == name } ?: return
+    private fun signIn(id: String, copyLink: Boolean) {
+        val p = AiProviders.get(this,id) ?: return
         OAuthEngine.startLogin(this, p, { r ->
             if (r.ok) state = settingsState(state.serverUrl)
             else J.toast(this, r.error ?: "Sign-in failed")
         }, { link ->
             if (copyLink) {
-                (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                    .setPrimaryClip(android.content.ClipData.newPlainText("sign-in link", link))
+                copySecret("Hermes sign-in link",link)
                 J.toast(this, "Sign-in link copied")
             }
         })
@@ -207,9 +224,9 @@ class ComposeSettingsActivity : ComponentActivity() {
         try {
             val packageUri = Uri.parse("package:$packageName")
             when (label) {
-                "Accessibility" -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                "Notifications" -> startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                "Overlay" -> startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,packageUri))
+                "Accessibility" -> PrivateAccess.SCREEN.explain(this)
+                "Notifications" -> PrivateAccess.ALERTS.explain(this)
+                "Overlay" -> PrivateAccess.OVERLAY.explain(this)
                 else -> {
                     val permission = "android.permission."+permissionMap.getValue(label)
                     if (AssistantTools.allowed(this,permission)) startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,packageUri))
@@ -228,7 +245,7 @@ class ComposeSettingsActivity : ComponentActivity() {
             }, OAuthEngine.isSignedIn(p), p.id, p.id == AiProviders.getActiveId(this))
         }
         return SettingsUiState(
-            connection = when (Prefs.connState(this)) {
+            connection = when (if(BridgeService.isRunning) Prefs.connState(this) else "disconnected") {
                 "connected" -> "CONNECTED"
                 "waiting for relay" -> "WAITING"
                 "disconnected" -> "OFFLINE"
@@ -248,9 +265,9 @@ class ComposeSettingsActivity : ComponentActivity() {
             ) + permissionMap.map { (label,perm) -> label to AssistantTools.allowed(this,"android.permission."+perm) },
             version = packageManager.getPackageInfo(packageName,0).versionName.orEmpty(),
             connectionDetail = buildString {
-                append("Relay: ").append(Prefs.connState(this@ComposeSettingsActivity))
+                append("Relay · ").append(if(BridgeService.isRunning) Prefs.connState(this@ComposeSettingsActivity) else "disconnected")
                 if (BridgeService.isRunning) append(" · service running") else append(" · service stopped")
-                val err = Prefs.lastRelayError(this@ComposeSettingsActivity)
+                val err = if(BridgeService.isRunning) Prefs.lastRelayError(this@ComposeSettingsActivity) else ""
                 if (err.isNotBlank()) append("\nLast error: ").append(err)
             },
         )
@@ -358,11 +375,12 @@ private fun ProviderDialogs(
         var client by remember(preset) { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = onClose,
+            properties=androidx.compose.ui.window.DialogProperties(securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn),
             title = { Text(preset.label) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
-                    OutlinedTextField(url, { url = it }, label = { Text("Base URL") }, singleLine = true)
+                    OutlinedTextField(url, { url = it }, label = { Text("Base URL") }, singleLine = true,readOnly=AiProviders.isOAuth(preset.authType))
                     if (preset.authType == AiProviders.AUTH_OAUTH_NOUS) {
                         OutlinedTextField(client, { client = it }, label = { Text("Portal client ID") }, singleLine = true)
                     } else if (preset.authType == AiProviders.AUTH_API_KEY) {

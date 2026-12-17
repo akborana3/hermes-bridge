@@ -6,8 +6,8 @@ set -euo pipefail
 if adb shell pm path org.telegram.messenger | grep -q '^package:'; then exit 1; fi
 d=$(mktemp -d)
 cd "$d"
-tools="$ANDROID_HOME/build-tools/34.0.0"
-jar="$ANDROID_HOME/platforms/android-34/android.jar"
+tools="$ANDROID_HOME/build-tools/35.0.0"
+jar="$ANDROID_HOME/platforms/android-36/android.jar"
 cat > AndroidManifest.xml <<'XML'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.telegram.messenger">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />

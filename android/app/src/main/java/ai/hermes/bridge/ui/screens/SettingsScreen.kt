@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Accessibility
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Cable
 import androidx.compose.material.icons.filled.ContentCopy
@@ -100,6 +101,7 @@ fun SettingsScreen(
     onCopyToken: () -> Unit,
     onOpenBotProfile: () -> Unit,
     onUseProvider: (String) -> Unit = {},
+    onRemoveProvider: (ProviderRow) -> Unit = {},
     onOpenGuide: () -> Unit = {},
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -137,7 +139,7 @@ fun SettingsScreen(
                                 TextButton(onClick={section=1}) { Text("Turn on proactive suggestions  →",color=HermesColor.warm) }
                             }
                             GroupHeader(Icons.Filled.SmartToy,"Assistant mode")
-                            AiControlSection(state,onSetMode,onAddProvider,onSignIn,onCopyAuthLink,onPickModel,onUseProvider)
+                            AiControlSection(state,onSetMode,onAddProvider,onSignIn,onCopyAuthLink,onPickModel,onUseProvider,onRemoveProvider)
                             if(state.mode=="RELAY") Button(onClick={section=3},modifier=Modifier.fillMaxWidth()) { Text("Set up Hermes relay") }
                             GroupHeader(Icons.Filled.RecordVoiceOver,"Voice & appearance")
                             VoiceSection(state,onToggleSpeakReplies,onToggleStrictVoice)
@@ -232,11 +234,16 @@ private fun ConnectionSection(
     onDisconnect: () -> Unit,
     onCopyToken: () -> Unit,
 ) {
-    val valid = runCatching {
-        val url = java.net.URI(state.serverUrl)
-        url.scheme=="wss" && !url.host.isNullOrBlank() && url.userInfo==null && url.query==null && url.fragment==null && url.path.endsWith("/phone")
-    }.getOrDefault(false)
+    val valid=PrivacyRules.pairingUrl(state.serverUrl)
     var tokenReveal by remember { mutableStateOf(false) }
+    val activity=LocalContext.current as? android.app.Activity
+    DisposableEffect(activity,tokenReveal) {
+        if(tokenReveal) activity?.protectCredentials(true)
+        onDispose { if(tokenReveal) activity?.protectCredentials(false) }
+    }
+    LaunchedEffect(tokenReveal) {
+        if(tokenReveal) { kotlinx.coroutines.delay(15000); tokenReveal=false }
+    }
     GroupCard {
         Heading("02   Pair this phone")
         Hint("Enter the secure URL from your relay host.")
@@ -273,10 +280,10 @@ private fun ConnectionSection(
             Text("Device token", style = HermesType.caption, color = HermesColor.mute)
             Spacer(Modifier.width(8.dp))
             Text(
-                if (tokenReveal) state.deviceToken else state.deviceToken.take(8) + "\u2026",
+                if (tokenReveal) state.deviceToken else "••••••••",
                 style = HermesType.mono, color = HermesColor.ink, modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = { tokenReveal = !tokenReveal }, modifier = Modifier.semantics { contentDescription = "Reveal token" }) {
+            IconButton(onClick = { tokenReveal = !tokenReveal }, modifier = Modifier.semantics { contentDescription = if(tokenReveal) "Hide token" else "Reveal token" }) {
                 Icon(if (tokenReveal) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = null, tint = HermesColor.mute)
             }
             IconButton(onClick = onCopyToken, modifier = Modifier.semantics { contentDescription = "Copy token" }) {
@@ -295,6 +302,7 @@ private fun AiControlSection(
     onCopyAuthLink: (ProviderRow) -> Unit,
     onPickModel: () -> Unit,
     onUseProvider: (String) -> Unit,
+    onRemoveProvider: (ProviderRow) -> Unit,
 ) {
     GroupCard {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -316,7 +324,9 @@ private fun AiControlSection(
         )
         Spacer(Modifier.height(14.dp))
         if (state.mode == "RELAY") return@GroupCard
-        state.providers.forEach { provider -> ProviderCard(provider, onSignIn, onCopyAuthLink,onUseProvider) }
+        state.providers.forEach { provider ->
+            ProviderCard(provider,onSignIn,onCopyAuthLink,onUseProvider,onRemoveProvider)
+        }
         if (state.providers.isNotEmpty()) Spacer(Modifier.height(10.dp))
         Button(
             onClick = onAddProvider,
@@ -342,7 +352,8 @@ private fun AiControlSection(
 }
 
 @Composable
-private fun ProviderCard(provider: ProviderRow, onSignIn: (ProviderRow) -> Unit, onCopyAuthLink: (ProviderRow) -> Unit, onUseProvider: (String) -> Unit) {
+private fun ProviderCard(provider: ProviderRow, onSignIn: (ProviderRow) -> Unit, onCopyAuthLink: (ProviderRow) -> Unit, onUseProvider: (String) -> Unit,
+                         onRemoveProvider: (ProviderRow) -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(HermesColor.raised, MaterialTheme.shapes.small).padding(12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -359,6 +370,9 @@ private fun ProviderCard(provider: ProviderRow, onSignIn: (ProviderRow) -> Unit,
                 },
                 style = HermesType.caption, color = HermesColor.mute,
             )
+        }
+        IconButton(onClick={onRemoveProvider(provider)}) {
+            Icon(androidx.compose.material.icons.Icons.Filled.Delete,"Remove "+provider.name,tint=HermesColor.mute)
         }
         if (provider.signedIn || provider.kind=="apikey") {
             TextButton(onClick={onUseProvider(provider.id)}) { Text(if(provider.active) "Active" else "Use",color=HermesColor.lime) }
@@ -379,9 +393,18 @@ private fun ProviderCard(provider: ProviderRow, onSignIn: (ProviderRow) -> Unit,
 @Composable
 private fun VoiceSection(state: SettingsUiState, onToggleSpeakReplies: (Boolean) -> Unit, onToggleStrictVoice: (Boolean) -> Unit) {
     GroupCard {
-        SettingsSwitchRow("Speak replies aloud", "Voice notes play in chat", state.speakRepliesAloud, onToggleSpeakReplies)
+        val ctx=LocalContext.current
+        var online by remember { mutableStateOf(Prefs.onlineVoice(ctx)) }
+        SettingsSwitchRow("Speak replies aloud", "Uses Android speech by default. Its voice may use the network.", state.speakRepliesAloud, onToggleSpeakReplies)
         Spacer(Modifier.height(10.dp))
-        SettingsSwitchRow("Strict voice", "Never silently fall back to system TTS", state.strictVoice, onToggleStrictVoice)
+        SettingsSwitchRow("Online voice", "Send spoken text to Monica.im for audio, directly or through your connected relay. This also applies to explicit speech requests.", online) {
+            Prefs.setOnlineVoice(ctx,it)
+            online=it
+        }
+        if(online) {
+            Spacer(Modifier.height(10.dp))
+            SettingsSwitchRow("Strict voice", "Stop if online speech fails. Turn off to allow Android speech as a fallback.", state.strictVoice, onToggleStrictVoice)
+        }
     }
 }
 

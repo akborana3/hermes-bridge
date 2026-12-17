@@ -13,7 +13,7 @@ internal object ProviderCheck {
     fun probe(p:AiProviders.Provider,model:String,kind:String):String {
         val t=android.os.SystemClock.elapsedRealtime()
         return runCatching {
-            val base=p.baseUrl.trimEnd('/')
+            val base=requireNotNull(PrivacyRules.providerBase(p.baseUrl))
             require(base.startsWith("https://"))
             val url=if(base.endsWith("/chat/completions")) base else base+"/chat/completions"
             val msg=JSONObject().put("role","user").put("content","Answer OK.")
